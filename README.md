@@ -32,6 +32,13 @@ Para conferir que o arquivo baixado é o mesmo publicado, compare o resultado de
 Get-FileHash .\chilichippers.exe -Algorithm SHA256
 ```
 
+## Próximos passos
+
+- **Versão para macOS**
+- **Versão para Linux**
+
+Parte do caminho já está pronta. O formato do histórico, os alertas e a configuração não dependem do Windows (`crates/cc-logfmt` e `crates/cc-core`), e a leitura dos sensores está isolada em `crates/cc-platform`. O que falta é reescrever, para cada sistema, essa leitura de sensores e a interface (bandeja, janela de configurações, espiadinha e aviso de alerta), que hoje usa a API do Windows direto, em `crates/chilichippers`.
+
 ## Em resumo
 
 | | |
@@ -160,7 +167,7 @@ As decisões que mantêm o programa pequeno e confiável:
 - **GPU sem biblioteca de fabricante.** Temperatura, uso e memória saem do kernel gráfico do Windows (D3DKMT), o mesmo caminho do Gerenciador de Tarefas. Um código só para NVIDIA, AMD e Intel, sem administrador.
 - **Custo medido, não estimado.** Cada sensor teve o consumo medido isoladamente no executável final. Duas otimizações saíram daí: a GPU só consulta os motores que já trabalharam, e a rede consulta só as interfaces físicas em vez de varrer a tabela inteira (de 1,7 ms para 0,08 ms por leitura).
 - **Alertas com histerese e sustentação.** Um valor para disparar, outro para dispensar e um número mínimo de leituras seguidas, para um pico isolado ou um valor oscilando no limite não virarem uma fila de avisos.
-- **Fronteira de sistema operacional isolada.** Formato de arquivo, resumo das leituras, alertas e configuração não sabem que o Windows existe. Tudo o que fala com o sistema está em um único crate, que é o que seria trocado para Linux ou macOS.
+- **Fronteira de sistema operacional isolada.** Formato de arquivo, resumo das leituras, alertas e configuração não sabem que o Windows existe. Tudo o que lê sensores está em um único crate, que seria trocado para Linux ou macOS; a interface usa a API do Windows direto e precisaria ser reescrita.
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar e confere o SHA-256 do instalador antes de abri-lo.
 - **57 testes automatizados**, mais um roteiro que dirige o executável real: validação dos formulários, disparo de alertas, espiadinha por atalho, exportação.
 
