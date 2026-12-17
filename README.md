@@ -32,6 +32,13 @@ Para conferir que o arquivo baixado é o mesmo publicado, compare o resultado de
 Get-FileHash .\chilichippers.exe -Algorithm SHA256
 ```
 
+## Próximos passos
+
+- **macOS**
+- **Linux**
+
+O código já foi separado pensando nisso: tudo o que fala com o sistema operacional está em um único crate (`crates/cc-platform`), e o formato do histórico, os alertas e a configuração não dependem do Windows.
+
 ## Em resumo
 
 | | |
