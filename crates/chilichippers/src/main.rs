@@ -96,12 +96,14 @@ pub(crate) fn lang() -> Lang {
 
 pub(crate) fn set_lang(lang: Lang) {
     LANGUAGE.store(Lang::ALL.iter().position(|&l| l == lang).unwrap_or(0) as u32, Ordering::Relaxed);
-    unsafe { refresh_tooltip() };
+    refresh_tooltip();
 }
 
 /// Configuração salva; ausente ou inválida, os padrões.
 /// Encerra o programa pelo mesmo caminho do "Sair" do menu.
 pub(crate) fn quit() {
+    // SAFETY: `PostMessageW` só enfileira a mensagem, sem ponteiro nos parâmetros; com o HWND nulo ou já
+    // destruído a chamada apenas falha.
     unsafe { PostMessageW(TRAY_WINDOW.load(Ordering::Relaxed) as HWND, WM_CLOSE, 0, 0) };
 }
 
@@ -143,10 +145,8 @@ pub(crate) fn start_sampler() {
     if let Ok(mut alerts) = ALERTS.lock() {
         alerts.clear();
     }
-    unsafe {
-        overlay::clear_alerts();
-        refresh_tooltip();
-    }
+    overlay::clear_alerts();
+    refresh_tooltip();
     // HWND não é `Send`; o valor inteiro é, e `PostMessageW` aceita qualquer thread.
     let target = TRAY_WINDOW.load(Ordering::Relaxed);
     let sampler = Sampler::spawn(move |notice| {
@@ -174,6 +174,8 @@ pub(crate) fn start_sampler() {
             }
         };
         if wake {
+            // SAFETY: `PostMessageW` aceita qualquer thread e só enfileira inteiros (os dados vão pelos `Mutex`);
+            // se a janela da bandeja já foi destruída, a chamada apenas falha.
             unsafe { PostMessageW(target as HWND, message, wparam as WPARAM, 0) };
         }
     });
@@ -189,6 +191,8 @@ pub(crate) fn stop_sampler() {
 /// Registra o atalho global da espiadinha. `false` quando outro programa já o usa.
 pub(crate) fn register_hotkey(peek: &PeekConfig) -> bool {
     let window = TRAY_WINDOW.load(Ordering::Relaxed) as HWND;
+    // SAFETY: `window` é a janela da bandeja, criada por esta mesma thread (a da interface); sem atalho
+    // registrado a chamada apenas falha, e não há ponteiro nos parâmetros.
     unsafe { UnregisterHotKey(window, PEEK_HOTKEY_ID) };
     if peek.hotkey_key == 0 {
         return true;
@@ -199,6 +203,8 @@ pub(crate) fn register_hotkey(peek: &PeekConfig) -> bool {
             modifiers |= modifier;
         }
     }
+    // SAFETY: mesma janela e mesma thread do `UnregisterHotKey` acima; só inteiros nos parâmetros, e tecla
+    // ou modificador inválido faz a chamada falhar.
     unsafe { RegisterHotKey(window, PEEK_HOTKEY_ID, modifiers, peek.hotkey_key) != 0 }
 }
 
@@ -220,6 +226,10 @@ fn main() {
         }
     }
 
+    // SAFETY: esta é a thread principal: cria as janelas e roda o laço de mensagens, como as funções
+    // `unsafe` chamadas aqui exigem. As strings de `w!` são estáticas e terminam em NUL; `WNDCLASSW` e `MSG`
+    // zeradas são valores válidos (ponteiros nulos, `None`); os ponteiros passados apontam para locais vivos
+    // durante cada chamada, e os HWND são conferidos contra nulo antes do uso.
     unsafe {
         let class_name = w!("ChiliChippersTray");
         let window_name = w!("ChiliChippers");
@@ -328,98 +338,111 @@ fn main() {
 }
 
 unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match message {
-        WM_TRAY => {
-            // Com NOTIFYICON_VERSION_4 o evento vem na palavra baixa de lParam.
-            match (lparam & 0xFFFF) as u32 {
-                WM_CONTEXTMENU | WM_RBUTTONUP => show_menu(window),
-                WM_LBUTTONDBLCLK => settings::show(None),
-                _ => {}
-            }
-            0
-        }
-        WM_SHOW_SETTINGS => {
-            settings::show(None);
-            0
-        }
-        WM_COMMAND => {
-            match wparam & 0xFFFF {
-                MENU_SETTINGS => settings::show(None),
-                MENU_PEEK => overlay::toggle_peek(&load_config()),
-                MENU_EXPORT => settings::export_from_menu(),
-                MENU_EXIT => {
-                    DestroyWindow(window);
+    // SAFETY: o Windows chama este procedimento na thread que criou a janela da bandeja (a do laço de mensagens),
+    // com `window` vivo durante a chamada: é o que as funções `unsafe` chamadas aqui exigem. A struct de
+    // `tray_data` é um temporário que vive até o fim do `Shell_NotifyIconW`.
+    unsafe {
+        match message {
+            WM_TRAY => {
+                // Com NOTIFYICON_VERSION_4 o evento vem na palavra baixa de lParam.
+                match (lparam & 0xFFFF) as u32 {
+                    WM_CONTEXTMENU | WM_RBUTTONUP => show_menu(window),
+                    WM_LBUTTONDBLCLK => settings::show(None),
+                    _ => {}
                 }
-                _ => {}
+                0
             }
-            0
-        }
-        WM_HOTKEY => {
-            overlay::toggle_peek(&load_config());
-            0
-        }
-        WM_LIVE => {
-            if overlay::peek_visible() {
-                overlay::refresh_peek();
+            WM_SHOW_SETTINGS => {
+                settings::show(None);
+                0
             }
-            0
-        }
-        WM_ALERT => {
-            let pending = ALERTS.lock().map(|mut alerts| mem::take(&mut *alerts)).unwrap_or_default();
-            for alert in &pending {
-                overlay::alert(alert);
+            WM_COMMAND => {
+                match wparam & 0xFFFF {
+                    MENU_SETTINGS => settings::show(None),
+                    MENU_PEEK => overlay::toggle_peek(&load_config()),
+                    MENU_EXPORT => settings::export_from_menu(),
+                    MENU_EXIT => {
+                        DestroyWindow(window);
+                    }
+                    _ => {}
+                }
+                0
             }
-            0
-        }
-        WM_STATUS => {
-            STATUS.store(wparam as u32, Ordering::Relaxed);
-            refresh_tooltip();
-            0
-        }
-        // Desligamento ou logoff: o processo pode morrer logo depois desta mensagem.
-        WM_ENDSESSION if wparam != 0 => {
-            stop_sampler();
-            0
-        }
-        WM_DESTROY => {
-            let dialog = settings::window();
-            if !dialog.is_null() {
-                DestroyWindow(dialog);
+            WM_HOTKEY => {
+                overlay::toggle_peek(&load_config());
+                0
             }
-            stop_sampler();
-            UnregisterHotKey(window, PEEK_HOTKEY_ID);
-            Shell_NotifyIconW(NIM_DELETE, &tray_data(window));
-            PostQuitMessage(0);
-            0
+            WM_LIVE => {
+                if overlay::peek_visible() {
+                    overlay::refresh_peek();
+                }
+                0
+            }
+            WM_ALERT => {
+                let pending = ALERTS.lock().map(|mut alerts| mem::take(&mut *alerts)).unwrap_or_default();
+                for alert in &pending {
+                    overlay::alert(alert);
+                }
+                0
+            }
+            WM_STATUS => {
+                STATUS.store(wparam as u32, Ordering::Relaxed);
+                refresh_tooltip();
+                0
+            }
+            // Desligamento ou logoff: o processo pode morrer logo depois desta mensagem.
+            WM_ENDSESSION if wparam != 0 => {
+                stop_sampler();
+                0
+            }
+            WM_DESTROY => {
+                let dialog = settings::window();
+                if !dialog.is_null() {
+                    DestroyWindow(dialog);
+                }
+                stop_sampler();
+                UnregisterHotKey(window, PEEK_HOTKEY_ID);
+                Shell_NotifyIconW(NIM_DELETE, &tray_data(window));
+                PostQuitMessage(0);
+                0
+            }
+            _ if message != 0 && message == TASKBAR_CREATED.load(Ordering::Relaxed) => {
+                add_tray_icon(window);
+                0
+            }
+            _ => DefWindowProcW(window, message, wparam, lparam),
         }
-        _ if message != 0 && message == TASKBAR_CREATED.load(Ordering::Relaxed) => {
-            add_tray_icon(window);
-            0
-        }
-        _ => DefWindowProcW(window, message, wparam, lparam),
     }
 }
 
-unsafe fn tray_data(window: HWND) -> NOTIFYICONDATAW {
-    let mut data: NOTIFYICONDATAW = mem::zeroed();
+fn tray_data(window: HWND) -> NOTIFYICONDATAW {
+    // SAFETY: `NOTIFYICONDATAW` só tem inteiros, handles, vetores de `u16`, um GUID e uma união de inteiros:
+    // tudo zerado é um valor válido.
+    let mut data: NOTIFYICONDATAW = unsafe { mem::zeroed() };
     data.cbSize = mem::size_of::<NOTIFYICONDATAW>() as u32;
     data.hWnd = window;
     data.uID = TRAY_ICON_ID;
     data
 }
 
+/// # Safety
+/// `window` precisa ser a janela da bandeja, viva.
 unsafe fn add_tray_icon(window: HWND) {
-    let mut data = tray_data(window);
-    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
-    data.uCallbackMessage = WM_TRAY;
-    data.hIcon = load_icon(GetSystemMetrics(SM_CXSMICON));
-    set_tip(&mut data);
-    Shell_NotifyIconW(NIM_ADD, &data);
-    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-    Shell_NotifyIconW(NIM_SETVERSION, &data);
+    // SAFETY: `data` é local, tem `cbSize` preenchido e vive até o fim das duas chamadas; `szTip` termina em NUL
+    // (ver `set_tip`) e `hIcon` é nulo ou um ícone recém-criado; `window` é garantido por quem chama.
+    unsafe {
+        let mut data = tray_data(window);
+        data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+        data.uCallbackMessage = WM_TRAY;
+        data.hIcon = load_icon(GetSystemMetrics(SM_CXSMICON));
+        set_tip(&mut data);
+        Shell_NotifyIconW(NIM_ADD, &data);
+        data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &data);
+    }
 }
 
-unsafe fn refresh_tooltip() {
+fn refresh_tooltip() {
     let window = TRAY_WINDOW.load(Ordering::Relaxed) as HWND;
     if window.is_null() {
         return;
@@ -427,7 +450,9 @@ unsafe fn refresh_tooltip() {
     let mut data = tray_data(window);
     data.uFlags = NIF_TIP | NIF_SHOWTIP;
     set_tip(&mut data);
-    Shell_NotifyIconW(NIM_MODIFY, &data);
+    // SAFETY: `data` é local, tem `cbSize` preenchido e vive até o fim da chamada, e `szTip` termina em NUL
+    // (ver `set_tip`); se a janela da bandeja já foi destruída, o shell apenas recusa o pedido.
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
 }
 
 fn set_tip(data: &mut NOTIFYICONDATAW) {
@@ -438,28 +463,34 @@ fn set_tip(data: &mut NOTIFYICONDATAW) {
     }
 }
 
+/// # Safety
+/// `window` precisa ser a janela da bandeja, e a chamada vir da thread que a criou.
 unsafe fn show_menu(window: HWND) {
-    let menu = CreatePopupMenu();
-    if menu.is_null() {
-        return;
+    // SAFETY: `menu` foi conferido contra nulo e é destruído no fim; cada texto de `wide` termina em NUL e vive até
+    // o `AppendMenuW` copiá-lo; `cursor` é local; `window` é garantido por quem chama.
+    unsafe {
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        let item = |id, msg| AppendMenuW(menu, MF_STRING, id, wide(tr(lang(), msg)).as_ptr());
+        item(MENU_SETTINGS, Msg::MenuSettings);
+        item(MENU_PEEK, Msg::MenuPeek);
+        item(MENU_EXPORT, Msg::MenuExport);
+        AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        item(MENU_EXIT, Msg::MenuExit);
+        let mut cursor = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut cursor);
+        // Sem estes dois passos o menu não fecha ao clicar fora dele.
+        SetForegroundWindow(window);
+        TrackPopupMenu(menu, TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window, ptr::null());
+        PostMessageW(window, WM_NULL, 0, 0);
+        DestroyMenu(menu);
     }
-    let item = |id, msg| AppendMenuW(menu, MF_STRING, id, wide(tr(lang(), msg)).as_ptr());
-    item(MENU_SETTINGS, Msg::MenuSettings);
-    item(MENU_PEEK, Msg::MenuPeek);
-    item(MENU_EXPORT, Msg::MenuExport);
-    AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-    item(MENU_EXIT, Msg::MenuExit);
-    let mut cursor = POINT { x: 0, y: 0 };
-    GetCursorPos(&mut cursor);
-    // Sem estes dois passos o menu não fecha ao clicar fora dele.
-    SetForegroundWindow(window);
-    TrackPopupMenu(menu, TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window, ptr::null());
-    PostMessageW(window, WM_NULL, 0, 0);
-    DestroyMenu(menu);
 }
 
 /// Escolhe, no .ico embutido, a menor imagem que cobre `size` pixels.
-pub(crate) unsafe fn load_icon(size: i32) -> HICON {
+pub(crate) fn load_icon(size: i32) -> HICON {
     let count = u16::from_le_bytes([ICON_FILE[4], ICON_FILE[5]]) as usize;
     let mut best: Option<(i32, &[u8])> = None;
     for entry in ICON_FILE[6..6 + count * 16].as_chunks::<16>().0 {
@@ -476,15 +507,11 @@ pub(crate) unsafe fn load_icon(size: i32) -> HICON {
         }
     }
     match best {
-        Some((_, image)) => CreateIconFromResourceEx(
-            image.as_ptr(),
-            image.len() as u32,
-            1,
-            0x0003_0000,
-            size,
-            size,
-            LR_DEFAULTCOLOR,
-        ),
+        // SAFETY: `image` é uma fatia do .ico embutido, estático, passada com o próprio comprimento; a API só lê
+        // esses bytes e devolve nulo se não forem uma imagem válida.
+        Some((_, image)) => unsafe {
+            CreateIconFromResourceEx(image.as_ptr(), image.len() as u32, 1, 0x0003_0000, size, size, LR_DEFAULTCOLOR)
+        },
         None => ptr::null_mut(),
     }
 }

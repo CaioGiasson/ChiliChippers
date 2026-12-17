@@ -1,6 +1,6 @@
 # Changelog
 
-Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica em `releases/v<versão>/`.
+Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
 ## 0.1.0 (17/12/2026)
 

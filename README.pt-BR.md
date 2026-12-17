@@ -1,0 +1,287 @@
+<p align="center"><img src="logos/logo-4-pimenta-chip-v2.svg" width="140" alt="Logo do ChiliChippers: uma pimenta com pinos de chip"></p>
+
+<h1 align="center">ChiliChippers</h1>
+
+<p align="center"><a href="README.md">English</a> · <b>Português</b></p>
+
+<p align="center"><b>Chill your chips.</b><br>Monitor de hardware para Windows que mora na bandeja, guarda o histórico em um arquivo de tamanho fixo e avisa quando algo esquenta.</p>
+
+<p align="center">
+  <img alt="Versão 0.1.0" src="https://img.shields.io/badge/vers%C3%A3o-0.1.0-c0392b">
+  <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="Feito em Rust" src="https://img.shields.io/badge/Rust-Win32%20puro-b7410e">
+  <img alt="Executável de 650 KB" src="https://img.shields.io/badge/execut%C3%A1vel-650%20KB-2e7d32">
+  <a href="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-555">
+</p>
+
+## Download
+
+Um único arquivo. Não tem instalador: baixe, dê dois cliques e ele já está medindo.
+
+<!-- Manter aqui só as 10 versões mais recentes, a mais nova no topo. As anteriores continuam na página de Releases e no CHANGELOG.md. -->
+
+| Versão | Lançamento | Download | Conferência |
+|---|---|---|---|
+| **0.1.0** | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
+
+Todas as versões estão na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases). O que mudou em cada uma está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).
+
+Na primeira execução o Windows pode mostrar a tela azul "O Windows protegeu o computador". Isso acontece com qualquer programa sem assinatura digital paga. Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no binário pronto, [compile a sua própria cópia](#como-compilar-a-sua-própria-cópia): o código inteiro está aqui.
+
+### Como conferir o arquivo baixado
+
+Nenhum executável é compilado na máquina de alguém: cada versão é compilada pelo GitHub Actions a partir da etiqueta da versão, pelo roteiro em [.github/workflows/release.yml](.github/workflows/release.yml), e publicada junto com um atestado de origem.
+
+Para conferir que o arquivo não foi alterado, compare o resultado deste comando com o conteúdo do `SHA256SUMS.txt` da versão:
+
+```powershell
+Get-FileHash .\chilichippers.exe -Algorithm SHA256
+```
+
+Para conferir que ele foi mesmo compilado pelo GitHub a partir deste repositório, use o [GitHub CLI](https://cli.github.com):
+
+```powershell
+gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
+```
+
+## Próximos passos
+
+- **Versão para macOS**
+- **Versão para Linux**
+
+Parte do caminho já está pronta. O formato do histórico, os alertas e a configuração não dependem do Windows (`crates/cc-logfmt` e `crates/cc-core`), e a leitura dos sensores está isolada em `crates/cc-platform`. O que falta é reescrever, para cada sistema, essa leitura de sensores e a interface (bandeja, janela de configurações, espiadinha e aviso de alerta), que hoje usa a API do Windows direto, em `crates/chilichippers`.
+
+## Em resumo
+
+| | |
+|---|---|
+| **Leve** | Cerca de 9 MB de memória e 0,03% de um núcleo de CPU com a configuração padrão. |
+| **Sem instalação** | Um `.exe` de 650 KB, sem instalador e sem pedir administrador. |
+| **Histórico que não cresce** | O arquivo nasce com o tamanho que você escolheu; quando enche, o mais antigo dá lugar ao mais novo. |
+| **Auditável** | Licença MIT, três dependências, formato de arquivo documentado, nenhum envio de dados. |
+
+<p align="center">
+  <img src="docs/img/sensores.png" width="520" alt="Janela de configurações, aba Sensores: uma linha por sensor, com intervalo de leitura, intervalo de gravação, resumo e a opção de espiar">
+</p>
+
+<p align="center">
+  <img src="docs/img/espiadinha.png" alt="Espiadinha: painel preto com fonte de terminal mostrando CPU, memória da GPU, temperatura da GPU, uso da GPU e RAM">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/img/alerta.png" alt="Aviso de alerta: painel vermelho perto da bandeja listando os alertas ativos">
+</p>
+
+<p align="center"><sub>À esquerda, a espiadinha. À direita, o aviso de alerta. A interface existe em português e em inglês.</sub></p>
+
+## O que ele faz
+
+| Recurso | Como funciona |
+|---|---|
+| **Histórico rotativo** | Grava as medições em um arquivo de tamanho máximo que você escolhe (padrão 100 MB). Quando enche, os valores mais antigos dão lugar aos novos. A tela mostra quantos dias cabem com os sensores que você ligou. |
+| **Duas velocidades por sensor** | "Ler a cada" é de quanto em quanto tempo o valor é medido. "Gravar a cada" é de quanto em quanto tempo vai para o histórico, resumido por média, mínimo ou máximo. Exemplo: ler a cada 5 s e gravar a cada 60 s com média faz 12 medições por minuto e grava uma, a média das 12. |
+| **Alertas** | Você escolhe o sensor, o valor que dispara e o valor que dispensa. Ao disparar, toca um som uma vez e aparece um aviso perto da bandeja, sem tirar o teclado do que você está fazendo. |
+| **Espiadinha** | Um atalho de teclado mostra um painel preto com os valores atuais; o mesmo atalho esconde. Você escolhe quais sensores aparecem, o canto da tela, o monitor e o tamanho da fonte. |
+| **Exportação** | CSV (abre no Excel) ou cópia do arquivo binário, cujo formato está documentado em [LOG_FORMAT.md](LOG_FORMAT.md), junto com um prompt pronto para pedir a uma IA que analise o histórico. |
+
+### Sensores
+
+| Sensor | Ligado por padrão |
+|---|---|
+| Carga da bateria | não |
+| Espaço em disco usado (cada unidade) | sim |
+| Frequência da CPU | não |
+| Leitura e escrita de disco (cada unidade) | não |
+| Memória comprometida | sim |
+| Memória da GPU em uso | não |
+| RAM em uso | sim |
+| Temperatura da CPU (exige o driver PawnIO, [veja abaixo](#temperatura-da-cpu)) | não |
+| Temperatura da GPU | sim |
+| Upload e download de rede | não |
+| Uso de CPU (cada núcleo) | não |
+| Uso de CPU (total) | sim |
+| Uso da GPU | não |
+
+Os números de GPU vêm do próprio Windows (os mesmos do Gerenciador de Tarefas), então valem para NVIDIA, AMD e Intel sem instalar nada do fabricante.
+
+## Como usar
+
+1. Baixe o `chilichippers.exe` da [tabela acima](#download) e guarde em uma pasta sua, por exemplo `Documentos\ChiliChippers`.
+2. Dê dois cliques. A janela de configurações abre e o programa já está gravando com os padrões.
+3. Se quiser que ele inicie junto com o Windows, marque a opção no topo da aba **Geral** e clique em **Aplicar**.
+4. Feche a janela. O programa continua na bandeja: procure o ícone da pimenta perto do relógio (pode estar atrás da setinha **^**).
+
+### No dia a dia
+
+- **Executar o programa** abre a janela de configurações. Quando é o Windows que o inicia no login, ele vai direto para a bandeja.
+- **Dois cliques** no ícone da bandeja também abrem as configurações.
+- **Botão direito** no ícone: Configurações, Espiar os valores atuais, Exportar histórico, Sair.
+- Nada muda antes de você clicar em **Aplicar**.
+
+### Configurar um alerta
+
+Na aba **Alertas**, cada linha é um alerta:
+
+1. Escolha o sensor.
+2. Escolha "passar de" ou "cair abaixo de".
+3. Em **Alertar em**, o valor que dispara. Em **Dispensar em**, o valor que encerra o alerta.
+4. Em **Leituras**, quantas medições seguidas além do limite são necessárias (padrão 3), para um pico isolado não alertar.
+
+Deixe **Dispensar em** um pouco abaixo de **Alertar em** (ou um pouco acima, nos alertas de "cair abaixo de"). Exemplo: alertar quando a temperatura da GPU passar de 90, dispensar quando baixar de 80. Com os dois valores iguais, uma temperatura oscilando entre 89 e 91 dispararia o alerta sem parar.
+
+Os valores usam a unidade mostrada na linha: %, °C, MHz, MiB (memória), MiB/s (disco) ou B/s (rede, em bytes por segundo).
+
+### Configurar a espiadinha
+
+Na aba **Espiadinha**, clique no campo do atalho e pressione a combinação desejada (por exemplo Ctrl+Alt+P). Escolha canto, monitor e tamanho da fonte, e use **Testar** para ver o resultado na hora. Os sensores que aparecem são os marcados na coluna **Espiar** da aba **Sensores**.
+
+### Temperatura da CPU
+
+É o único sensor que não funciona sozinho. O Windows só entrega a temperatura do processador a um driver instalado no núcleo do sistema, e o ChiliChippers não tem um driver próprio (isso exige uma empresa e um certificado pago). Ele usa o [PawnIO](https://pawnio.eu), um driver de código aberto mantido por outra pessoa, o mesmo usado pelo LibreHardwareMonitor e pelo FanControl.
+
+Por isso o sensor vem desligado. Ao marcá-lo e clicar em **Aplicar**:
+
+1. Aparece um aviso explicando o que muda. Se você responder **Não**, nada é alterado.
+2. Se o PawnIO ainda não estiver instalado, o programa pergunta como instalar: **Sim** faz o ChiliChippers baixar o instalador oficial (versão 2.2.0, do GitHub do autor), conferir o arquivo e abri-lo; **Não** abre pawnio.eu para você instalar por conta própria. Depois de instalar, clique em **Aplicar** de novo.
+3. O programa pede para reiniciar como administrador.
+
+O que você precisa saber antes de aceitar:
+
+- O driver roda no núcleo do Windows e é instalado com permissão de administrador.
+- Com o sensor ligado, o ChiliChippers roda como administrador e o Windows pede confirmação ao abri-lo. Com "Iniciar com o Windows" marcado, ele usa uma tarefa agendada para iniciar sem perguntar a cada login.
+- Depois de instalado, o driver pode ser usado por qualquer programa que rode como administrador, inclusive para alterar limites de potência do processador. O ChiliChippers só lê três registradores de temperatura.
+- Jogos com anti-cheat já bloquearam o PawnIO: em 2025 o FACEIT afirmou que o certificado do driver também assinava programas de trapaça. O autor declarou o problema resolvido em 2026, sem confirmação independente.
+- Só processadores Intel são lidos nesta versão.
+
+Para voltar atrás, desmarque o sensor e clique em **Aplicar**. O PawnIO sai por "Aplicativos e recursos" do Windows.
+
+### Onde ficam os dados
+
+Por padrão em `%APPDATA%\ChiliChippers` (cole isso na barra de endereço do Explorador de Arquivos):
+
+- `chilichippers.toml`: as configurações, em texto.
+- `history.cclog`: o histórico.
+
+Na aba **Geral** você pode trocar para uma pasta sua ou para o modo portátil, em que os dois arquivos ficam ao lado do `.exe` (útil em pendrive).
+
+### Exportar pela linha de comando
+
+```powershell
+.\chilichippers.exe --export-csv historico.csv
+```
+
+Funciona com o programa rodando ou não.
+
+## Por dentro
+
+As decisões que mantêm o programa pequeno e confiável:
+
+- **Win32 direto, sem framework de interface.** Bandeja, janela com abas, atalho global e painéis sobrepostos são chamadas à API do Windows. É isso que mantém o executável em 650 KB e a memória em 9 MB.
+- **Formato de histórico próprio, binário e circular.** Registros de 16 bytes em um arquivo de tamanho fixo, cada um com CRC. Uma queda de energia no meio de uma gravação estraga no máximo um registro, que o leitor descarta. Não existe ponteiro de "posição atual" para corromper: a ordem vem de um contador em cada registro. Tudo descrito em [LOG_FORMAT.md](LOG_FORMAT.md).
+- **GPU sem biblioteca de fabricante.** Temperatura, uso e memória saem do kernel gráfico do Windows (D3DKMT), o mesmo caminho do Gerenciador de Tarefas. Um código só para NVIDIA, AMD e Intel, sem administrador.
+- **Custo medido, não estimado.** Cada sensor teve o consumo medido isoladamente no executável final. Duas otimizações saíram daí: a GPU só consulta os motores que já trabalharam, e a rede consulta só as interfaces físicas em vez de varrer a tabela inteira (de 1,7 ms para 0,08 ms por leitura).
+- **Alertas com histerese e sustentação.** Um valor para disparar, outro para dispensar e um número mínimo de leituras seguidas, para um pico isolado ou um valor oscilando no limite não virarem uma fila de avisos.
+- **Fronteira de sistema operacional isolada.** Formato de arquivo, resumo das leituras, alertas e configuração não sabem que o Windows existe. Tudo o que lê sensores está em um único crate, que seria trocado para Linux ou macOS; a interface usa a API do Windows direto e precisaria ser reescrita.
+- **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar e confere o SHA-256 do instalador antes de abri-lo.
+- **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
+- **Verificação e publicação automáticas.** Cada mudança passa por clippy e testes no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
+- **57 testes automatizados**, mais um roteiro que dirige o executável real: validação dos formulários, disparo de alertas, espiadinha por atalho, exportação.
+
+### Como o código está organizado
+
+| Pasta | Conteúdo |
+|---|---|
+| `crates/cc-logfmt` | O formato do arquivo de histórico. Não depende de nada. |
+| `crates/cc-core` | Sensores, resumo das leituras, alertas, configuração, exportação. Não depende do Windows. |
+| `crates/cc-platform` | Tudo o que fala com o Windows para ler sensores. |
+| `crates/chilichippers` | O programa: bandeja, janela de configurações, aviso de alerta, espiadinha. |
+| `third_party/pawnio` | O módulo do PawnIO embutido no executável, com origem, licença e SHA-256. |
+| `.github/workflows` | A verificação automática (clippy, testes, build) e a publicação das versões. |
+| `docs/refinement` | O refinamento do produto: requisitos, decisões técnicas e plano de entrega. |
+| `assets`, `logos` | O ícone, o logo e as regras da marca. |
+
+Dependências externas: `windows-sys` (as declarações das funções do Windows, mantidas pela Microsoft), `serde` e `toml` (leitura do arquivo de configuração).
+
+O ChiliChippers não envia nada para lugar nenhum. O único acesso à rede é baixar o instalador do PawnIO, e só quando você pede isso depois do aviso da temperatura da CPU; o código está em [crates/chilichippers/src/driver.rs](crates/chilichippers/src/driver.rs).
+
+### Consumo medido
+
+Num Xeon E5-2690 v3 com Windows 10, medindo o processo por um minuto:
+
+| Configuração | CPU (de um núcleo) | Memória |
+|---|---|---|
+| Padrão (5 sensores, leitura a cada 5 s) | 0,03% | 9,1 MB |
+| Os 14 sensores sem driver, leitura a cada 5 s | 0,11% | 9,2 MB |
+
+## Como compilar a sua própria cópia
+
+Você não precisa saber programar. São três instalações e um comando. Reserve uns 20 minutos, a maior parte esperando downloads.
+
+**1. Abra o PowerShell.** Aperte a tecla Windows, digite `powershell` e pressione Enter.
+
+**2. Instale as ferramentas de compilação da Microsoft** (são gratuitas; o download tem alguns GB):
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive"
+```
+
+**3. Instale o Rust**, a linguagem em que o programa é escrito:
+
+```powershell
+winget install Rustlang.Rustup
+```
+
+**4. Feche o PowerShell e abra de novo**, para ele enxergar o que foi instalado.
+
+**5. Baixe o código.** Nesta página, clique no botão verde **Code** e em **Download ZIP**. Extraia o arquivo e entre na pasta, trocando o caminho pelo lugar onde você a extraiu:
+
+```powershell
+cd C:\caminho\para\ChiliChippers
+```
+
+**6. Compile:**
+
+```powershell
+cargo build --release
+```
+
+Na primeira vez o Rust baixa algumas bibliotecas pequenas e a compilação leva cerca de um minuto. Ao terminar aparece uma linha começando com `Finished`.
+
+**7. O programa está em `target\release\chilichippers.exe`.** Copie para onde quiser.
+
+Se algo der errado:
+
+- *"cargo não é reconhecido"*: você pulou o passo 4, ou a instalação do Rust falhou. Rode `rustc --version` para conferir.
+- *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
+- *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
+
+Para rodar os testes automatizados (57 testes, cerca de 10 segundos):
+
+```powershell
+cargo test --workspace
+```
+
+## Versionamento
+
+As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/), no formato `MAIOR.MENOR.CORREÇÃO`:
+
+- **CORREÇÃO** sobe quando só há correções.
+- **MENOR** sobe quando entra funcionalidade nova sem quebrar o que existe.
+- **MAIOR** sobe quando uma mudança impede uma versão nova de ler a configuração ou o histórico de uma anterior.
+
+Enquanto a versão começar com `0.`, o programa está em desenvolvimento inicial e uma versão MENOR pode trazer mudanças incompatíveis.
+
+Cada versão tem uma etiqueta no Git (`v0.1.0`), um [Release](https://github.com/CaioGiasson/ChiliChippers/releases) com o executável compilado pelo GitHub Actions e o SHA-256, e uma entrada no [CHANGELOG.md](CHANGELOG.md).
+
+## Limitações conhecidas
+
+- **Temperatura da CPU** depende do driver PawnIO e de administrador ([seção acima](#temperatura-da-cpu)), e só lê processadores Intel. Testada em um Xeon E5-2690 v3.
+- **Rotação de ventoinhas** não é medida.
+- **Temperatura da GPU** depende de o driver da placa informá-la ao Windows (drivers de 2018 em diante, Windows 10 versão 1803 ou mais novo). Se a placa não informa, o sensor simplesmente não aparece.
+- **Frequência da CPU** não mostra turbo: o valor para na frequência nominal.
+- **O executável não tem assinatura digital**, por isso o aviso do SmartScreen na primeira execução.
+- Testado em Windows 10 com placa NVIDIA. Windows 11, placas AMD e Intel, notebooks (bateria) e telas com escala acima de 100% usam os mesmos caminhos de código, mas ainda não foram testados.
+- São 8 linhas de alerta na tela. Mais do que isso, só editando o `chilichippers.toml` (as regras extras são preservadas).
+
+## Licença
+
+[MIT](LICENSE). O executável embute um arquivo de terceiros, o módulo do PawnIO em `third_party/pawnio`, que tem licença própria (LGPL-2.1-or-later): os detalhes estão em [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), que acompanha cada versão publicada. O nome e o logo seguem as regras de [logos/BRAND.md](logos/BRAND.md).

@@ -40,6 +40,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// O instalador do PawnIO registra a desinstalação nesta chave.
 pub fn pawnio_installed() -> bool {
     let mut bytes = 0u32;
+    // SAFETY: chave e valor são literais `w!` terminados em NUL; o buffer de dados é nulo, caso em
+    // que a API só grava o tamanho necessário em `bytes`, que é um local válido.
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -82,10 +84,14 @@ fn celsius(therm_status: u64, tj_max: f64) -> Option<f64> {
 struct Driver(HANDLE);
 
 // O handle só é usado pela thread de amostragem.
+// SAFETY: um handle de dispositivo do kernel não tem afinidade de thread, e `Driver` não é `Sync`
+// nem `Clone`: mover o valor leva o único acesso ao handle para a outra thread.
 unsafe impl Send for Driver {}
 
 impl Driver {
     fn open() -> Option<Driver> {
+        // SAFETY: o caminho é um literal `w!` terminado em NUL; os atributos de segurança e o
+        // arquivo-modelo são opcionais e vão nulos.
         let handle = unsafe {
             CreateFileW(
                 w!("\\\\?\\GLOBALROOT\\Device\\PawnIO"),
@@ -102,6 +108,9 @@ impl Driver {
         }
         let driver = Driver(handle);
         let mut returned = 0u32;
+        // SAFETY: `driver.0` acabou de ser aberto e conferido contra `INVALID_HANDLE_VALUE`; a entrada
+        // é o módulo estático com o tamanho exato dele, não há buffer de saída (nulo, tamanho 0) e o
+        // handle é síncrono, então `OVERLAPPED` nulo é permitido.
         let loaded = unsafe {
             DeviceIoControl(
                 driver.0,
@@ -121,6 +130,8 @@ impl Driver {
         let request = execute_request("ioctl_read_msr", &[msr]);
         let mut value = 0u64;
         let mut returned = 0u32;
+        // SAFETY: `self.0` fica aberto enquanto o `Driver` existe; `request` vive até o fim da chamada
+        // e vai com o tamanho real dele; a saída é o `u64` local `value`, com 8 bytes informados.
         let done = unsafe {
             DeviceIoControl(
                 self.0,
@@ -139,6 +150,8 @@ impl Driver {
 
 impl Drop for Driver {
     fn drop(&mut self) {
+        // SAFETY: um `Driver` só é construído em `open`, com handle válido, e o `Drop` roda uma
+        // única vez: o handle está aberto e não é fechado em nenhum outro lugar.
         unsafe { CloseHandle(self.0) };
     }
 }

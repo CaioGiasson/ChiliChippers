@@ -1,272 +1,287 @@
-<p align="center"><img src="logos/logo-4-pimenta-chip-v2.svg" width="140" alt="Logo do ChiliChippers: uma pimenta com pinos de chip"></p>
+<p align="center"><img src="logos/logo-4-pimenta-chip-v2.svg" width="140" alt="ChiliChippers logo: a chili pepper with chip pins"></p>
 
 <h1 align="center">ChiliChippers</h1>
 
-<p align="center"><b>Chill your chips.</b><br>Monitor de hardware para Windows que mora na bandeja, guarda o histórico em um arquivo de tamanho fixo e avisa quando algo esquenta.</p>
+<p align="center"><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+<p align="center"><b>Chill your chips.</b><br>A hardware monitor for Windows that lives in the system tray, keeps its history in a fixed-size file and warns you when something runs hot.</p>
 
 <p align="center">
-  <img alt="Versão 0.1.0" src="https://img.shields.io/badge/vers%C3%A3o-0.1.0-c0392b">
-  <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
-  <img alt="Feito em Rust" src="https://img.shields.io/badge/Rust-Win32%20puro-b7410e">
-  <img alt="Executável de 645 KB" src="https://img.shields.io/badge/execut%C3%A1vel-645%20KB-2e7d32">
-  <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-555">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-c0392b">
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-pure%20Win32-b7410e">
+  <img alt="650 KB executable" src="https://img.shields.io/badge/executable-650%20KB-2e7d32">
+  <a href="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-555">
 </p>
 
 ## Download
 
-Um único arquivo. Não tem instalador: baixe, dê dois cliques e ele já está medindo.
+A single file. There is no installer: download it, double-click it and it is already measuring.
 
-<!-- Manter aqui só as 10 versões mais recentes, a mais nova no topo. As anteriores continuam em releases/ e no CHANGELOG.md. -->
+<!-- Keep only the 10 most recent versions here, newest at the top. Older ones remain on the Releases page and in CHANGELOG.md. -->
 
-| Versão | Lançamento | Download | SHA-256 |
+| Version | Released | Download | Checksum |
 |---|---|---|---|
-| **0.1.0** | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/raw/main/releases/v0.1.0/chilichippers.exe) (645 KB) | `366cc498f484659c47e78ddef12ce36b283c0da48046aefb188391f1ae2d4766` |
+| **0.1.0** | 2026-12-17 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
-O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).
+Every version is on the [Releases page](https://github.com/CaioGiasson/ChiliChippers/releases). What changed in each one is in [CHANGELOG.md](CHANGELOG.md) (the changelog and LOG_FORMAT.md are in Portuguese). Versions follow [semantic versioning](#versioning).
 
-Na primeira execução o Windows pode mostrar a tela azul "O Windows protegeu o computador". Isso acontece com qualquer programa sem assinatura digital paga. Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no binário pronto, [compile a sua própria cópia](#como-compilar-a-sua-própria-cópia): o código inteiro está aqui.
+On the first run, Windows may show the blue "Windows protected your PC" screen. This happens with any program that lacks a paid digital signature. Click **More info** and then **Run anyway**. If you would rather not trust the prebuilt binary, [build your own copy](#building-your-own-copy): all of the code is here.
 
-Para conferir que o arquivo baixado é o mesmo publicado, compare o resultado deste comando com a coluna SHA-256:
+### How to verify the downloaded file
+
+No executable is built on anyone's machine: each version is built by GitHub Actions from the version tag, by the workflow in [.github/workflows/release.yml](.github/workflows/release.yml), and published together with a provenance attestation.
+
+To check that the file has not been altered, compare the output of this command with the contents of that version's `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash .\chilichippers.exe -Algorithm SHA256
 ```
 
-## Próximos passos
+To check that it really was built by GitHub from this repository, use the [GitHub CLI](https://cli.github.com):
 
-- **Versão para macOS**
-- **Versão para Linux**
+```powershell
+gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
+```
 
-Parte do caminho já está pronta. O formato do histórico, os alertas e a configuração não dependem do Windows (`crates/cc-logfmt` e `crates/cc-core`), e a leitura dos sensores está isolada em `crates/cc-platform`. O que falta é reescrever, para cada sistema, essa leitura de sensores e a interface (bandeja, janela de configurações, espiadinha e aviso de alerta), que hoje usa a API do Windows direto, em `crates/chilichippers`.
+## Next steps
 
-## Em resumo
+- **macOS version**
+- **Linux version**
+
+Part of the groundwork is already done. The history format, the alerts and the configuration do not depend on Windows (`crates/cc-logfmt` and `crates/cc-core`), and sensor reading is isolated in `crates/cc-platform`. What remains is to rewrite, for each system, that sensor reading and the interface (tray, settings window, peek overlay and alert notice), which today calls the Windows API directly, in `crates/chilichippers`.
+
+## At a glance
 
 | | |
 |---|---|
-| **Leve** | Cerca de 9 MB de memória e 0,03% de um núcleo de CPU com a configuração padrão. |
-| **Sem instalação** | Um `.exe` de 645 KB, sem instalador e sem pedir administrador. |
-| **Histórico que não cresce** | O arquivo nasce com o tamanho que você escolheu; quando enche, o mais antigo dá lugar ao mais novo. |
-| **Auditável** | Licença MIT, três dependências, formato de arquivo documentado, nenhum envio de dados. |
+| **Light** | About 9 MB of memory and 0.03% of one CPU core with the default settings. |
+| **No installation** | A 650 KB `.exe`, with no installer and no administrator prompt. |
+| **History that does not grow** | The file is created at the size you chose; when it fills up, the oldest data gives way to the newest. |
+| **Auditable** | MIT license, three dependencies, a documented file format, no data sent anywhere. |
 
 <p align="center">
-  <img src="docs/img/sensores.png" width="520" alt="Janela de configurações, aba Sensores: uma linha por sensor, com intervalo de leitura, intervalo de gravação, resumo e a opção de espiar">
+  <img src="docs/img/sensores.png" width="520" alt="Settings window, Sensors tab: one row per sensor, with read interval, save interval, summary and the peek option">
 </p>
 
 <p align="center">
-  <img src="docs/img/espiadinha.png" alt="Espiadinha: painel preto com fonte de terminal mostrando CPU, memória da GPU, temperatura da GPU, uso da GPU e RAM">
+  <img src="docs/img/espiadinha.png" alt="Peek overlay: a black panel in a terminal font showing CPU, GPU memory, GPU temperature, GPU usage and RAM">
   &nbsp;&nbsp;&nbsp;
-  <img src="docs/img/alerta.png" alt="Aviso de alerta: painel vermelho perto da bandeja listando os alertas ativos">
+  <img src="docs/img/alerta.png" alt="Alert notice: a red panel near the tray listing the active alerts">
 </p>
 
-<p align="center"><sub>À esquerda, a espiadinha. À direita, o aviso de alerta. A interface existe em português e em inglês.</sub></p>
+<p align="center"><sub>Left, the peek overlay. Right, the alert notice. The interface is available in Portuguese and in English.</sub></p>
 
-## O que ele faz
+## What it does
 
-| Recurso | Como funciona |
+| Feature | How it works |
 |---|---|
-| **Histórico rotativo** | Grava as medições em um arquivo de tamanho máximo que você escolhe (padrão 100 MB). Quando enche, os valores mais antigos dão lugar aos novos. A tela mostra quantos dias cabem com os sensores que você ligou. |
-| **Duas velocidades por sensor** | "Ler a cada" é de quanto em quanto tempo o valor é medido. "Gravar a cada" é de quanto em quanto tempo vai para o histórico, resumido por média, mínimo ou máximo. Exemplo: ler a cada 5 s e gravar a cada 60 s com média faz 12 medições por minuto e grava uma, a média das 12. |
-| **Alertas** | Você escolhe o sensor, o valor que dispara e o valor que dispensa. Ao disparar, toca um som uma vez e aparece um aviso perto da bandeja, sem tirar o teclado do que você está fazendo. |
-| **Espiadinha** | Um atalho de teclado mostra um painel preto com os valores atuais; o mesmo atalho esconde. Você escolhe quais sensores aparecem, o canto da tela, o monitor e o tamanho da fonte. |
-| **Exportação** | CSV (abre no Excel) ou cópia do arquivo binário, cujo formato está documentado em [LOG_FORMAT.md](LOG_FORMAT.md), junto com um prompt pronto para pedir a uma IA que analise o histórico. |
+| **Rolling history** | Saves the measurements to a file with a maximum size that you choose (100 MB by default). When it fills up, the oldest values give way to the new ones. The window shows how many days fit with the sensors you have turned on. |
+| **Two rates per sensor** | "Read every" is how often the value is measured. "Save every" is how often it goes into the history, summarized as an average, minimum or maximum. Example: reading every 5 s and saving every 60 s with the average takes 12 measurements per minute and saves one, the average of the 12. |
+| **Alerts** | You choose the sensor, the value that triggers the alert and the value that clears it. When it fires, a sound plays once and a notice appears near the tray, without taking keyboard focus away from what you are doing. |
+| **Peek** | A keyboard shortcut shows a black panel with the current values; the same shortcut hides it. You choose which sensors appear, the screen corner, the monitor and the font size. |
+| **Export** | CSV (opens in Excel) or a copy of the binary file, whose format is documented in [LOG_FORMAT.md](LOG_FORMAT.md), along with a ready-made prompt for asking an AI to analyze the history. |
 
-### Sensores
+### Sensors
 
-| Sensor | Ligado por padrão |
+| Sensor | On by default |
 |---|---|
-| Carga da bateria | não |
-| Espaço em disco usado (cada unidade) | sim |
-| Frequência da CPU | não |
-| Leitura e escrita de disco (cada unidade) | não |
-| Memória comprometida | sim |
-| Memória da GPU em uso | não |
-| RAM em uso | sim |
-| Temperatura da CPU (exige o driver PawnIO, [veja abaixo](#temperatura-da-cpu)) | não |
-| Temperatura da GPU | sim |
-| Upload e download de rede | não |
-| Uso de CPU (cada núcleo) | não |
-| Uso de CPU (total) | sim |
-| Uso da GPU | não |
+| Battery charge | no |
+| Committed memory | yes |
+| CPU frequency | no |
+| CPU temperature (needs the PawnIO driver, [see below](#cpu-temperature)) | no |
+| CPU usage (each core) | no |
+| CPU usage (total) | yes |
+| Disk read and write (each drive) | no |
+| Disk space used (each drive) | yes |
+| GPU memory in use | no |
+| GPU temperature | yes |
+| GPU usage | no |
+| Network upload and download | no |
+| RAM in use | yes |
 
-Os números de GPU vêm do próprio Windows (os mesmos do Gerenciador de Tarefas), então valem para NVIDIA, AMD e Intel sem instalar nada do fabricante.
+The GPU numbers come from Windows itself (the same ones Task Manager shows), so they work for NVIDIA, AMD and Intel without installing anything from the vendor.
 
-## Como usar
+## How to use it
 
-1. Baixe o `chilichippers.exe` da [tabela acima](#download) e guarde em uma pasta sua, por exemplo `Documentos\ChiliChippers`.
-2. Dê dois cliques. A janela de configurações abre e o programa já está gravando com os padrões.
-3. Se quiser que ele inicie junto com o Windows, marque a opção no topo da aba **Geral** e clique em **Aplicar**.
-4. Feche a janela. O programa continua na bandeja: procure o ícone da pimenta perto do relógio (pode estar atrás da setinha **^**).
+1. Download `chilichippers.exe` from the [table above](#download) and keep it in a folder of your own, for example `Documents\ChiliChippers`.
+2. Double-click it. The settings window opens and the program is already recording with the defaults.
+3. If you want it to start along with Windows, check the option at the top of the **General** tab and click **Apply**.
+4. Close the window. The program keeps running in the tray: look for the chili pepper icon near the clock (it may be behind the small **^** arrow).
 
-### No dia a dia
+### Day to day
 
-- **Executar o programa** abre a janela de configurações. Quando é o Windows que o inicia no login, ele vai direto para a bandeja.
-- **Dois cliques** no ícone da bandeja também abrem as configurações.
-- **Botão direito** no ícone: Configurações, Espiar os valores atuais, Exportar histórico, Sair.
-- Nada muda antes de você clicar em **Aplicar**.
+- **Running the program** opens the settings window. When Windows starts it at login, it goes straight to the tray.
+- **Double-clicking** the tray icon also opens the settings.
+- **Right-clicking** the icon: Settings..., Peek at current values, Export history (CSV)..., Exit.
+- Nothing changes until you click **Apply**.
 
-### Configurar um alerta
+### Setting up an alert
 
-Na aba **Alertas**, cada linha é um alerta:
+On the **Alerts** tab, each row is one alert:
 
-1. Escolha o sensor.
-2. Escolha "passar de" ou "cair abaixo de".
-3. Em **Alertar em**, o valor que dispara. Em **Dispensar em**, o valor que encerra o alerta.
-4. Em **Leituras**, quantas medições seguidas além do limite são necessárias (padrão 3), para um pico isolado não alertar.
+1. Choose the sensor.
+2. Choose "goes above" or "drops below".
+3. In **Alert at**, the value that triggers it. In **Clear at**, the value that ends the alert.
+4. In **Readings**, how many measurements in a row beyond the limit are required (3 by default), so that a single spike does not raise an alert.
 
-Deixe **Dispensar em** um pouco abaixo de **Alertar em** (ou um pouco acima, nos alertas de "cair abaixo de"). Exemplo: alertar quando a temperatura da GPU passar de 90, dispensar quando baixar de 80. Com os dois valores iguais, uma temperatura oscilando entre 89 e 91 dispararia o alerta sem parar.
+Set **Clear at** a little below **Alert at** (or a little above it, for "drops below" alerts). Example: alert when the GPU temperature goes above 90, clear when it falls below 80. With both values equal, a temperature hovering between 89 and 91 would fire the alert again and again.
 
-Os valores usam a unidade mostrada na linha: %, °C, MHz, MiB (memória), MiB/s (disco) ou B/s (rede, em bytes por segundo).
+Values use the unit shown on the row: %, °C, MHz, MiB (memory), MiB/s (disk) or B/s (network, in bytes per second).
 
-### Configurar a espiadinha
+### Setting up the peek overlay
 
-Na aba **Espiadinha**, clique no campo do atalho e pressione a combinação desejada (por exemplo Ctrl+Alt+P). Escolha canto, monitor e tamanho da fonte, e use **Testar** para ver o resultado na hora. Os sensores que aparecem são os marcados na coluna **Espiar** da aba **Sensores**.
+On the **Peek** tab, click the shortcut field and press the combination you want (for example Ctrl+Alt+P). Choose the corner, monitor and font size, and use **Test** to see the result right away. The sensors that appear are the ones checked in the **Peek** column of the **Sensors** tab.
 
-### Temperatura da CPU
+### CPU temperature
 
-É o único sensor que não funciona sozinho. O Windows só entrega a temperatura do processador a um driver instalado no núcleo do sistema, e o ChiliChippers não tem um driver próprio (isso exige uma empresa e um certificado pago). Ele usa o [PawnIO](https://pawnio.eu), um driver de código aberto mantido por outra pessoa, o mesmo usado pelo LibreHardwareMonitor e pelo FanControl.
+This is the only sensor that does not work on its own. Windows only gives the processor temperature to a driver installed in the system kernel, and ChiliChippers has no driver of its own (that requires a company and a paid certificate). It uses [PawnIO](https://pawnio.eu), an open source driver maintained by someone else, the same one used by LibreHardwareMonitor and FanControl.
 
-Por isso o sensor vem desligado. Ao marcá-lo e clicar em **Aplicar**:
+That is why the sensor ships turned off. When you check it and click **Apply**:
 
-1. Aparece um aviso explicando o que muda. Se você responder **Não**, nada é alterado.
-2. Se o PawnIO ainda não estiver instalado, o programa pergunta como instalar: **Sim** faz o ChiliChippers baixar o instalador oficial (versão 2.2.0, do GitHub do autor), conferir o arquivo e abri-lo; **Não** abre pawnio.eu para você instalar por conta própria. Depois de instalar, clique em **Aplicar** de novo.
-3. O programa pede para reiniciar como administrador.
+1. A notice explains what changes. If you answer **No**, nothing is altered.
+2. If PawnIO is not installed yet, the program asks how to install it: **Yes** makes ChiliChippers download the official installer (version 2.2.0, from the author's GitHub), check the file and open it; **No** opens pawnio.eu so you can install it yourself. After installing, click **Apply** again.
+3. The program asks to restart as administrator.
 
-O que você precisa saber antes de aceitar:
+What you need to know before accepting:
 
-- O driver roda no núcleo do Windows e é instalado com permissão de administrador.
-- Com o sensor ligado, o ChiliChippers roda como administrador e o Windows pede confirmação ao abri-lo. Com "Iniciar com o Windows" marcado, ele usa uma tarefa agendada para iniciar sem perguntar a cada login.
-- Depois de instalado, o driver pode ser usado por qualquer programa que rode como administrador, inclusive para alterar limites de potência do processador. O ChiliChippers só lê três registradores de temperatura.
-- Jogos com anti-cheat já bloquearam o PawnIO: em 2025 o FACEIT afirmou que o certificado do driver também assinava programas de trapaça. O autor declarou o problema resolvido em 2026, sem confirmação independente.
-- Só processadores Intel são lidos nesta versão.
+- The driver runs in the Windows kernel and is installed with administrator permission.
+- With the sensor on, ChiliChippers runs as administrator and Windows asks for confirmation when it starts. With "Start with Windows" checked, it uses a scheduled task to start without asking at every login.
+- Once installed, the driver can be used by any program running as administrator, including to change processor power limits. ChiliChippers only reads three temperature registers.
+- Games with anti-cheat have blocked PawnIO: in 2025 FACEIT said the driver's certificate also signed cheat software. The author declared the problem solved in 2026, without independent confirmation.
+- Only Intel processors are read in this version.
 
-Para voltar atrás, desmarque o sensor e clique em **Aplicar**. O PawnIO sai por "Aplicativos e recursos" do Windows.
+To undo this, uncheck the sensor and click **Apply**. PawnIO is removed through "Apps & features" in Windows.
 
-### Onde ficam os dados
+### Where the data lives
 
-Por padrão em `%APPDATA%\ChiliChippers` (cole isso na barra de endereço do Explorador de Arquivos):
+By default in `%APPDATA%\ChiliChippers` (paste that into the File Explorer address bar):
 
-- `chilichippers.toml`: as configurações, em texto.
-- `history.cclog`: o histórico.
+- `chilichippers.toml`: the settings, as text.
+- `history.cclog`: the history.
 
-Na aba **Geral** você pode trocar para uma pasta sua ou para o modo portátil, em que os dois arquivos ficam ao lado do `.exe` (útil em pendrive).
+On the **General** tab you can switch to a folder of your own or to portable mode, in which both files sit next to the `.exe` (useful on a USB drive).
 
-### Exportar pela linha de comando
+### Exporting from the command line
 
 ```powershell
-.\chilichippers.exe --export-csv historico.csv
+.\chilichippers.exe --export-csv history.csv
 ```
 
-Funciona com o programa rodando ou não.
+It works whether the program is running or not.
 
-## Por dentro
+## Under the hood
 
-As decisões que mantêm o programa pequeno e confiável:
+The decisions that keep the program small and reliable:
 
-- **Win32 direto, sem framework de interface.** Bandeja, janela com abas, atalho global e painéis sobrepostos são chamadas à API do Windows. É isso que mantém o executável em 645 KB e a memória em 9 MB.
-- **Formato de histórico próprio, binário e circular.** Registros de 16 bytes em um arquivo de tamanho fixo, cada um com CRC. Uma queda de energia no meio de uma gravação estraga no máximo um registro, que o leitor descarta. Não existe ponteiro de "posição atual" para corromper: a ordem vem de um contador em cada registro. Tudo descrito em [LOG_FORMAT.md](LOG_FORMAT.md).
-- **GPU sem biblioteca de fabricante.** Temperatura, uso e memória saem do kernel gráfico do Windows (D3DKMT), o mesmo caminho do Gerenciador de Tarefas. Um código só para NVIDIA, AMD e Intel, sem administrador.
-- **Custo medido, não estimado.** Cada sensor teve o consumo medido isoladamente no executável final. Duas otimizações saíram daí: a GPU só consulta os motores que já trabalharam, e a rede consulta só as interfaces físicas em vez de varrer a tabela inteira (de 1,7 ms para 0,08 ms por leitura).
-- **Alertas com histerese e sustentação.** Um valor para disparar, outro para dispensar e um número mínimo de leituras seguidas, para um pico isolado ou um valor oscilando no limite não virarem uma fila de avisos.
-- **Fronteira de sistema operacional isolada.** Formato de arquivo, resumo das leituras, alertas e configuração não sabem que o Windows existe. Tudo o que lê sensores está em um único crate, que seria trocado para Linux ou macOS; a interface usa a API do Windows direto e precisaria ser reescrita.
-- **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar e confere o SHA-256 do instalador antes de abri-lo.
-- **57 testes automatizados**, mais um roteiro que dirige o executável real: validação dos formulários, disparo de alertas, espiadinha por atalho, exportação.
+- **Direct Win32, no UI framework.** The tray, the tabbed window, the global shortcut and the overlay panels are calls to the Windows API. That is what keeps the executable at 650 KB and memory at 9 MB.
+- **A custom history format, binary and circular.** 16-byte records in a fixed-size file, each with a CRC. A power loss in the middle of a write damages at most one record, which the reader discards. There is no "current position" pointer to corrupt: the order comes from a counter in each record. All of it is described in [LOG_FORMAT.md](LOG_FORMAT.md).
+- **GPU without a vendor library.** Temperature, usage and memory come from the Windows graphics kernel (D3DKMT), the same path Task Manager uses. One code path for NVIDIA, AMD and Intel, without administrator rights.
+- **Cost measured, not estimated.** Each sensor had its cost measured in isolation in the final executable. Two optimizations came out of that: the GPU only queries the engines that have already done work, and the network only queries the physical interfaces instead of scanning the whole table (from 1.7 ms to 0.08 ms per reading).
+- **Alerts with hysteresis and a sustain count.** One value to trigger, another to clear and a minimum number of readings in a row, so that a single spike or a value hovering at the limit does not turn into a queue of notices.
+- **An isolated operating system boundary.** The file format, the summarizing of readings, the alerts and the configuration do not know Windows exists. Everything that reads sensors is in a single crate, which would be swapped out for Linux or macOS; the interface calls the Windows API directly and would need to be rewritten.
+- **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on and checks the installer's SHA-256 before opening it.
+- **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
+- **Automated checks and releases.** Every change goes through clippy and the tests on GitHub Actions, and every version is built there, with a provenance attestation.
+- **57 automated tests**, plus a script that drives the real executable: form validation, alert firing, the peek overlay by shortcut, export.
 
-### Como o código está organizado
+### How the code is organized
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `crates/cc-logfmt` | O formato do arquivo de histórico. Não depende de nada. |
-| `crates/cc-core` | Sensores, resumo das leituras, alertas, configuração, exportação. Não depende do Windows. |
-| `crates/cc-platform` | Tudo o que fala com o Windows para ler sensores. |
-| `crates/chilichippers` | O programa: bandeja, janela de configurações, aviso de alerta, espiadinha. |
-| `third_party/pawnio` | O módulo do PawnIO embutido no executável, com origem, licença e SHA-256. |
-| `releases` | Os executáveis publicados, um por versão. |
-| `docs/refinement` | O refinamento do produto: requisitos, decisões técnicas e plano de entrega. |
-| `assets`, `logos` | O ícone, o logo e as regras da marca. |
+| `crates/cc-logfmt` | The history file format. Depends on nothing. |
+| `crates/cc-core` | Sensors, summarizing of readings, alerts, configuration, export. Does not depend on Windows. |
+| `crates/cc-platform` | Everything that talks to Windows to read sensors. |
+| `crates/chilichippers` | The program: tray, settings window, alert notice, peek overlay. |
+| `third_party/pawnio` | The PawnIO module embedded in the executable, with its origin, license and SHA-256. |
+| `.github/workflows` | The automated checks (clippy, tests, build) and the publishing of versions. |
+| `docs/refinement` | The product refinement: requirements, technical decisions and delivery plan. |
+| `assets`, `logos` | The icon, the logo and the brand rules. |
 
-Dependências externas: `windows-sys` (as declarações das funções do Windows, mantidas pela Microsoft), `serde` e `toml` (leitura do arquivo de configuração).
+External dependencies: `windows-sys` (the declarations of the Windows functions, maintained by Microsoft), `serde` and `toml` (reading the configuration file).
 
-O ChiliChippers não envia nada para lugar nenhum. O único acesso à rede é baixar o instalador do PawnIO, e só quando você pede isso depois do aviso da temperatura da CPU; o código está em [crates/chilichippers/src/driver.rs](crates/chilichippers/src/driver.rs).
+ChiliChippers does not send anything anywhere. The only network access is downloading the PawnIO installer, and only when you ask for it after the CPU temperature notice; the code is in [crates/chilichippers/src/driver.rs](crates/chilichippers/src/driver.rs).
 
-### Consumo medido
+### Measured cost
 
-Num Xeon E5-2690 v3 com Windows 10, medindo o processo por um minuto:
+On a Xeon E5-2690 v3 running Windows 10, measuring the process for one minute:
 
-| Configuração | CPU (de um núcleo) | Memória |
+| Configuration | CPU (of one core) | Memory |
 |---|---|---|
-| Padrão (5 sensores, leitura a cada 5 s) | 0,03% | 9,1 MB |
-| Os 14 sensores sem driver, leitura a cada 5 s | 0,11% | 9,2 MB |
+| Default (5 sensors, read every 5 s) | 0.03% | 9.1 MB |
+| All 14 sensors that need no driver, read every 5 s | 0.11% | 9.2 MB |
 
-## Como compilar a sua própria cópia
+## Building your own copy
 
-Você não precisa saber programar. São três instalações e um comando. Reserve uns 20 minutos, a maior parte esperando downloads.
+You do not need to know how to program. It takes three installs and one command. Set aside about 20 minutes, most of it waiting for downloads.
 
-**1. Abra o PowerShell.** Aperte a tecla Windows, digite `powershell` e pressione Enter.
+**1. Open PowerShell.** Press the Windows key, type `powershell` and press Enter.
 
-**2. Instale as ferramentas de compilação da Microsoft** (são gratuitas; o download tem alguns GB):
+**2. Install Microsoft's build tools** (they are free; the download is a few GB):
 
 ```powershell
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive"
 ```
 
-**3. Instale o Rust**, a linguagem em que o programa é escrito:
+**3. Install Rust**, the language the program is written in:
 
 ```powershell
 winget install Rustlang.Rustup
 ```
 
-**4. Feche o PowerShell e abra de novo**, para ele enxergar o que foi instalado.
+**4. Close PowerShell and open it again**, so that it picks up what was installed.
 
-**5. Baixe o código.** Nesta página, clique no botão verde **Code** e em **Download ZIP**. Extraia o arquivo e entre na pasta, trocando o caminho pelo lugar onde você a extraiu:
+**5. Download the code.** On this page, click the green **Code** button and then **Download ZIP**. Extract the file and go into the folder, replacing the path with the place where you extracted it:
 
 ```powershell
-cd C:\caminho\para\ChiliChippers
+cd C:\path\to\ChiliChippers
 ```
 
-**6. Compile:**
+**6. Build:**
 
 ```powershell
 cargo build --release
 ```
 
-Na primeira vez o Rust baixa algumas bibliotecas pequenas e a compilação leva cerca de um minuto. Ao terminar aparece uma linha começando com `Finished`.
+The first time, Rust downloads a few small libraries and the build takes about a minute. When it finishes, a line starting with `Finished` appears.
 
-**7. O programa está em `target\release\chilichippers.exe`.** Copie para onde quiser.
+**7. The program is at `target\release\chilichippers.exe`.** Copy it wherever you like.
 
-Se algo der errado:
+If something goes wrong:
 
-- *"cargo não é reconhecido"*: você pulou o passo 4, ou a instalação do Rust falhou. Rode `rustc --version` para conferir.
-- *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
-- *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
+- *"cargo is not recognized"*: you skipped step 4, or the Rust installation failed. Run `rustc --version` to check.
+- *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
+- *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-Para rodar os testes automatizados (57 testes, cerca de 10 segundos):
+To run the automated tests (57 tests, about 10 seconds):
 
 ```powershell
 cargo test --workspace
 ```
 
-## Versionamento
+## Versioning
 
-As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/), no formato `MAIOR.MENOR.CORREÇÃO`:
+Versions follow [semantic versioning](https://semver.org/), in the form `MAJOR.MINOR.PATCH`:
 
-- **CORREÇÃO** sobe quando só há correções.
-- **MENOR** sobe quando entra funcionalidade nova sem quebrar o que existe.
-- **MAIOR** sobe quando uma mudança impede uma versão nova de ler a configuração ou o histórico de uma anterior.
+- **PATCH** goes up when there are only fixes.
+- **MINOR** goes up when new functionality is added without breaking what exists.
+- **MAJOR** goes up when a change prevents a new version from reading the configuration or the history of an earlier one.
 
-Enquanto a versão começar com `0.`, o programa está em desenvolvimento inicial e uma versão MENOR pode trazer mudanças incompatíveis.
+While the version starts with `0.`, the program is in initial development and a MINOR version may bring incompatible changes.
 
-Cada versão tem uma etiqueta no Git (`v0.1.0`), uma pasta em `releases/` com o executável e o SHA-256, e uma entrada no [CHANGELOG.md](CHANGELOG.md).
+Each version has a Git tag (`v0.1.0`), a [Release](https://github.com/CaioGiasson/ChiliChippers/releases) with the executable built by GitHub Actions and its SHA-256, and an entry in [CHANGELOG.md](CHANGELOG.md).
 
-## Limitações conhecidas
+## Known limitations
 
-- **Temperatura da CPU** depende do driver PawnIO e de administrador ([seção acima](#temperatura-da-cpu)), e só lê processadores Intel. Testada em um Xeon E5-2690 v3.
-- **Rotação de ventoinhas** não é medida.
-- **Temperatura da GPU** depende de o driver da placa informá-la ao Windows (drivers de 2018 em diante, Windows 10 versão 1803 ou mais novo). Se a placa não informa, o sensor simplesmente não aparece.
-- **Frequência da CPU** não mostra turbo: o valor para na frequência nominal.
-- **O executável não tem assinatura digital**, por isso o aviso do SmartScreen na primeira execução.
-- Testado em Windows 10 com placa NVIDIA. Windows 11, placas AMD e Intel, notebooks (bateria) e telas com escala acima de 100% usam os mesmos caminhos de código, mas ainda não foram testados.
-- São 8 linhas de alerta na tela. Mais do que isso, só editando o `chilichippers.toml` (as regras extras são preservadas).
+- **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors. Tested on a Xeon E5-2690 v3.
+- **Fan speed** is not measured.
+- **GPU temperature** depends on the card's driver reporting it to Windows (drivers from 2018 onward, Windows 10 version 1803 or newer). If the card does not report it, the sensor simply does not appear.
+- **CPU frequency** does not show turbo: the value stops at the nominal frequency.
+- **The executable has no digital signature**, hence the SmartScreen warning on the first run.
+- Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet.
+- The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved).
 
-## Licença
+## License
 
-[MIT](LICENSE). O módulo em `third_party/pawnio` é de terceiros e tem licença própria (LGPL-2.1), descrita na pasta. O nome e o logo seguem as regras de [logos/BRAND.md](logos/BRAND.md).
+[MIT](LICENSE). The executable embeds one third-party file, the PawnIO module in `third_party/pawnio`, which has its own license (LGPL-2.1-or-later): the details are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which ships with every published version. The name and the logo follow the rules in [logos/BRAND.md](logos/BRAND.md).

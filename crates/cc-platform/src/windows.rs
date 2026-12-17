@@ -92,6 +92,7 @@ impl Source for CpuTotal {
     fn sample(&mut self, out: &mut Vec<Sample>) {
         let empty = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
         let (mut idle, mut kernel, mut user) = (empty, empty, empty);
+        // SAFETY: os três ponteiros de saída vêm de `FILETIME` locais, distintos e vivos na chamada.
         if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
             return;
         }
@@ -144,6 +145,8 @@ impl Source for CpuCores {
         let count = loop {
             let bytes = (self.buffer.len() * mem::size_of::<ProcessorTimes>()) as u32;
             let mut returned = 0u32;
+            // SAFETY: o destino é o `Vec` de `self.buffer` e `bytes` é o tamanho dele em bytes, então o
+            // kernel não escreve além; `ProcessorTimes` é `repr(C)` só de inteiros, válido com qualquer bit.
             let status = unsafe {
                 NtQuerySystemInformation(
                     SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION,
@@ -204,10 +207,14 @@ impl Source for CpuFrequency {
     }
 
     fn sample(&mut self, out: &mut Vec<Sample>) {
+        // SAFETY: `SYSTEM_INFO` só tem inteiros e ponteiros crus, para os quais nulo é válido.
         let mut info: SYSTEM_INFO = unsafe { mem::zeroed() };
+        // SAFETY: o ponteiro de saída vem de `info`, local e do tipo exato que a API preenche.
         unsafe { GetSystemInfo(&mut info) };
         let mut cores = vec![ProcessorPower::default(); info.dwNumberOfProcessors.max(1) as usize];
         let bytes = (cores.len() * mem::size_of::<ProcessorPower>()) as u32;
+        // SAFETY: não há entrada (nulo, tamanho 0); a saída é o `Vec` `cores` com `bytes` igual ao
+        // tamanho dele, e `ProcessorPower` é `repr(C)` com o layout de `PROCESSOR_POWER_INFORMATION`.
         let status =
             unsafe { CallNtPowerInformation(PROCESSOR_INFORMATION, ptr::null(), 0, cores.as_mut_ptr().cast(), bytes) };
         if status != 0 {
@@ -233,8 +240,10 @@ impl Source for Memory {
     }
 
     fn sample(&mut self, out: &mut Vec<Sample>) {
+        // SAFETY: `MEMORYSTATUSEX` só tem campos inteiros; tudo zero é um valor válido.
         let mut status: MEMORYSTATUSEX = unsafe { mem::zeroed() };
         status.dwLength = mem::size_of::<MEMORYSTATUSEX>() as u32;
+        // SAFETY: `status` é local e `dwLength` já traz o tamanho da struct, como a API exige.
         if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
             return;
         }
@@ -265,6 +274,7 @@ struct VolumeList {
 impl VolumeList {
     /// Devolve `true` quando a lista foi refeita.
     fn refresh(&mut self) -> bool {
+        // SAFETY: a função não recebe argumentos nem tem pré-condição; só devolve a máscara de letras.
         let mask = unsafe { GetLogicalDrives() };
         if mask == self.mask {
             return false;
@@ -275,6 +285,7 @@ impl VolumeList {
             .filter_map(|bit| {
                 let letter = b'A' as u16 + bit;
                 let root = [letter, b':' as u16, b'\\' as u16, 0];
+                // SAFETY: `root` é um vetor local cujo último elemento é 0: string UTF-16 terminada em NUL.
                 if unsafe { GetDriveTypeW(root.as_ptr()) } != DRIVE_FIXED {
                     return None;
                 }
@@ -291,6 +302,8 @@ fn volume_key(root: &[u16; 4], letter: u8) -> [u8; 16] {
     let mut name = [0u16; 64];
     let mut key = [0u8; 16];
     key[0] = letter;
+    // SAFETY: `root` termina em NUL (montado em `VolumeList::refresh`); `name` é local e o tamanho
+    // passado é a capacidade dele em `u16`, a unidade que a API espera.
     if unsafe { GetVolumeNameForVolumeMountPointW(root.as_ptr(), name.as_mut_ptr(), name.len() as u32) } == 0 {
         return key;
     }
@@ -323,6 +336,8 @@ impl Source for VolumeSpace {
         self.list.refresh();
         for volume in &self.list.volumes {
             let (mut total, mut free) = (0u64, 0u64);
+            // SAFETY: `volume.root` termina em NUL por construção; o primeiro ponteiro de saída é
+            // opcional e vai nulo, os outros dois vêm dos `u64` locais `total` e `free`.
             let ok = unsafe { GetDiskFreeSpaceExW(volume.root.as_ptr(), ptr::null_mut(), &mut total, &mut free) };
             if ok != 0 && total > 0 {
                 let used = total.saturating_sub(free) as f64 / total as f64 * 100.0;
@@ -344,6 +359,8 @@ impl Drive {
     fn open(&mut self) -> bool {
         if self.handle == 0 {
             let path = [b'\\' as u16, b'\\' as u16, b'.' as u16, b'\\' as u16, self.volume.root[0], b':' as u16, 0];
+            // SAFETY: `path` é um vetor local cujo último elemento é 0 (string terminada em NUL); os
+            // atributos de segurança e o arquivo-modelo são opcionais e vão nulos.
             let handle = unsafe {
                 CreateFileW(
                     path.as_ptr(),
@@ -364,6 +381,8 @@ impl Drive {
 
     fn close(&mut self) {
         if self.handle != 0 {
+            // SAFETY: `handle` diferente de 0 só é gravado em `open`, a partir de um `CreateFileW` que deu
+            // certo, e é zerado logo abaixo: o handle está aberto e é fechado uma única vez.
             unsafe { CloseHandle(self.handle as HANDLE) };
             self.handle = 0;
         }
@@ -374,8 +393,11 @@ impl Drive {
         if !self.open() {
             return None;
         }
+        // SAFETY: `DISK_PERFORMANCE` só tem inteiros e um vetor de `u16`; tudo zero é um valor válido.
         let mut performance: DISK_PERFORMANCE = unsafe { mem::zeroed() };
         let mut returned = 0u32;
+        // SAFETY: `self.open()` acabou de garantir o handle aberto; não há entrada (nulo, tamanho 0), a
+        // saída é `performance` com o tamanho exato da struct, e o handle é síncrono (`OVERLAPPED` nulo).
         let ok = unsafe {
             DeviceIoControl(
                 self.handle as HANDLE,
@@ -465,11 +487,14 @@ struct Network {
 /// LUIDs das interfaces de hardware, ligadas ou não: o estado é conferido a cada leitura.
 fn hardware_interfaces() -> Vec<u64> {
     let mut table: *mut MIB_IF_TABLE2 = ptr::null_mut();
+    // SAFETY: o ponteiro de saída vem de `table`, local; a API só grava nele o endereço da tabela.
     if unsafe { GetIfTable2(&mut table) } != 0 || table.is_null() {
         return Vec::new();
     }
+    // SAFETY: `GetIfTable2` deu certo e `table` não é nulo, então aponta para uma tabela com
+    // `NumEntries` linhas seguidas; `rows` não é mais usado depois de `FreeMibTable`, chamado uma só vez.
     unsafe {
-        let rows = slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let rows = slice::from_raw_parts(ptr::addr_of!((*table).Table).cast::<MIB_IF_ROW2>(), (*table).NumEntries as usize);
         let found = rows
             .iter()
             .filter(|row| row.InterfaceAndOperStatusFlags._bitfield & 1 != 0 && row.Type != IF_TYPE_SOFTWARE_LOOPBACK)
@@ -495,8 +520,10 @@ impl Source for Network {
         let mut current = HashMap::new();
         let (mut received, mut sent) = (0u64, 0u64);
         for &luid in &self.interfaces {
+            // SAFETY: `MIB_IF_ROW2` só tem inteiros, GUIDs, vetores e uniões de inteiros; tudo zero é válido.
             let mut row: MIB_IF_ROW2 = unsafe { mem::zeroed() };
             row.InterfaceLuid.Value = luid;
+            // SAFETY: `row` é local, do tipo exato que a API preenche, e já leva o LUID da consulta.
             if unsafe { GetIfEntry2(&mut row) } != 0 || row.OperStatus != IfOperStatusUp {
                 continue;
             }
@@ -542,7 +569,9 @@ impl Source for Battery {
     fn sample(&mut self, out: &mut Vec<Sample>) {
         const NO_BATTERY: u8 = 128;
         const UNKNOWN: u8 = 255;
+        // SAFETY: `SYSTEM_POWER_STATUS` só tem campos inteiros; tudo zero é um valor válido.
         let mut status: SYSTEM_POWER_STATUS = unsafe { mem::zeroed() };
+        // SAFETY: o ponteiro de saída vem de `status`, local e do tipo exato que a API preenche.
         if unsafe { GetSystemPowerStatus(&mut status) } == 0 {
             return;
         }
