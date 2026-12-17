@@ -2,13 +2,16 @@
 
 <h1 align="center">ChiliChippers</h1>
 
+<p align="center"><a href="README.md">English</a> · <b>Português</b></p>
+
 <p align="center"><b>Chill your chips.</b><br>Monitor de hardware para Windows que mora na bandeja, guarda o histórico em um arquivo de tamanho fixo e avisa quando algo esquenta.</p>
 
 <p align="center">
   <img alt="Versão 0.1.0" src="https://img.shields.io/badge/vers%C3%A3o-0.1.0-c0392b">
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
   <img alt="Feito em Rust" src="https://img.shields.io/badge/Rust-Win32%20puro-b7410e">
-  <img alt="Executável de 645 KB" src="https://img.shields.io/badge/execut%C3%A1vel-645%20KB-2e7d32">
+  <img alt="Executável de 650 KB" src="https://img.shields.io/badge/execut%C3%A1vel-650%20KB-2e7d32">
+  <a href="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/CaioGiasson/ChiliChippers/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-555">
 </p>
 
@@ -16,20 +19,30 @@
 
 Um único arquivo. Não tem instalador: baixe, dê dois cliques e ele já está medindo.
 
-<!-- Manter aqui só as 10 versões mais recentes, a mais nova no topo. As anteriores continuam em releases/ e no CHANGELOG.md. -->
+<!-- Manter aqui só as 10 versões mais recentes, a mais nova no topo. As anteriores continuam na página de Releases e no CHANGELOG.md. -->
 
-| Versão | Lançamento | Download | SHA-256 |
+| Versão | Lançamento | Download | Conferência |
 |---|---|---|---|
-| **0.1.0** | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/raw/main/releases/v0.1.0/chilichippers.exe) (645 KB) | `366cc498f484659c47e78ddef12ce36b283c0da48046aefb188391f1ae2d4766` |
+| **0.1.0** | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
-O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).
+Todas as versões estão na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases). O que mudou em cada uma está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).
 
 Na primeira execução o Windows pode mostrar a tela azul "O Windows protegeu o computador". Isso acontece com qualquer programa sem assinatura digital paga. Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no binário pronto, [compile a sua própria cópia](#como-compilar-a-sua-própria-cópia): o código inteiro está aqui.
 
-Para conferir que o arquivo baixado é o mesmo publicado, compare o resultado deste comando com a coluna SHA-256:
+### Como conferir o arquivo baixado
+
+Nenhum executável é compilado na máquina de alguém: cada versão é compilada pelo GitHub Actions a partir da etiqueta da versão, pelo roteiro em [.github/workflows/release.yml](.github/workflows/release.yml), e publicada junto com um atestado de origem.
+
+Para conferir que o arquivo não foi alterado, compare o resultado deste comando com o conteúdo do `SHA256SUMS.txt` da versão:
 
 ```powershell
 Get-FileHash .\chilichippers.exe -Algorithm SHA256
+```
+
+Para conferir que ele foi mesmo compilado pelo GitHub a partir deste repositório, use o [GitHub CLI](https://cli.github.com):
+
+```powershell
+gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
 ```
 
 ## Próximos passos
@@ -44,7 +57,7 @@ Parte do caminho já está pronta. O formato do histórico, os alertas e a confi
 | | |
 |---|---|
 | **Leve** | Cerca de 9 MB de memória e 0,03% de um núcleo de CPU com a configuração padrão. |
-| **Sem instalação** | Um `.exe` de 645 KB, sem instalador e sem pedir administrador. |
+| **Sem instalação** | Um `.exe` de 650 KB, sem instalador e sem pedir administrador. |
 | **Histórico que não cresce** | O arquivo nasce com o tamanho que você escolheu; quando enche, o mais antigo dá lugar ao mais novo. |
 | **Auditável** | Licença MIT, três dependências, formato de arquivo documentado, nenhum envio de dados. |
 
@@ -162,13 +175,15 @@ Funciona com o programa rodando ou não.
 
 As decisões que mantêm o programa pequeno e confiável:
 
-- **Win32 direto, sem framework de interface.** Bandeja, janela com abas, atalho global e painéis sobrepostos são chamadas à API do Windows. É isso que mantém o executável em 645 KB e a memória em 9 MB.
+- **Win32 direto, sem framework de interface.** Bandeja, janela com abas, atalho global e painéis sobrepostos são chamadas à API do Windows. É isso que mantém o executável em 650 KB e a memória em 9 MB.
 - **Formato de histórico próprio, binário e circular.** Registros de 16 bytes em um arquivo de tamanho fixo, cada um com CRC. Uma queda de energia no meio de uma gravação estraga no máximo um registro, que o leitor descarta. Não existe ponteiro de "posição atual" para corromper: a ordem vem de um contador em cada registro. Tudo descrito em [LOG_FORMAT.md](LOG_FORMAT.md).
 - **GPU sem biblioteca de fabricante.** Temperatura, uso e memória saem do kernel gráfico do Windows (D3DKMT), o mesmo caminho do Gerenciador de Tarefas. Um código só para NVIDIA, AMD e Intel, sem administrador.
 - **Custo medido, não estimado.** Cada sensor teve o consumo medido isoladamente no executável final. Duas otimizações saíram daí: a GPU só consulta os motores que já trabalharam, e a rede consulta só as interfaces físicas em vez de varrer a tabela inteira (de 1,7 ms para 0,08 ms por leitura).
 - **Alertas com histerese e sustentação.** Um valor para disparar, outro para dispensar e um número mínimo de leituras seguidas, para um pico isolado ou um valor oscilando no limite não virarem uma fila de avisos.
 - **Fronteira de sistema operacional isolada.** Formato de arquivo, resumo das leituras, alertas e configuração não sabem que o Windows existe. Tudo o que lê sensores está em um único crate, que seria trocado para Linux ou macOS; a interface usa a API do Windows direto e precisaria ser reescrita.
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar e confere o SHA-256 do instalador antes de abri-lo.
+- **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
+- **Verificação e publicação automáticas.** Cada mudança passa por clippy e testes no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
 - **57 testes automatizados**, mais um roteiro que dirige o executável real: validação dos formulários, disparo de alertas, espiadinha por atalho, exportação.
 
 ### Como o código está organizado
@@ -180,7 +195,7 @@ As decisões que mantêm o programa pequeno e confiável:
 | `crates/cc-platform` | Tudo o que fala com o Windows para ler sensores. |
 | `crates/chilichippers` | O programa: bandeja, janela de configurações, aviso de alerta, espiadinha. |
 | `third_party/pawnio` | O módulo do PawnIO embutido no executável, com origem, licença e SHA-256. |
-| `releases` | Os executáveis publicados, um por versão. |
+| `.github/workflows` | A verificação automática (clippy, testes, build) e a publicação das versões. |
 | `docs/refinement` | O refinamento do produto: requisitos, decisões técnicas e plano de entrega. |
 | `assets`, `logos` | O ícone, o logo e as regras da marca. |
 
@@ -255,7 +270,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/),
 
 Enquanto a versão começar com `0.`, o programa está em desenvolvimento inicial e uma versão MENOR pode trazer mudanças incompatíveis.
 
-Cada versão tem uma etiqueta no Git (`v0.1.0`), uma pasta em `releases/` com o executável e o SHA-256, e uma entrada no [CHANGELOG.md](CHANGELOG.md).
+Cada versão tem uma etiqueta no Git (`v0.1.0`), um [Release](https://github.com/CaioGiasson/ChiliChippers/releases) com o executável compilado pelo GitHub Actions e o SHA-256, e uma entrada no [CHANGELOG.md](CHANGELOG.md).
 
 ## Limitações conhecidas
 
@@ -269,4 +284,4 @@ Cada versão tem uma etiqueta no Git (`v0.1.0`), uma pasta em `releases/` com o 
 
 ## Licença
 
-[MIT](LICENSE). O módulo em `third_party/pawnio` é de terceiros e tem licença própria (LGPL-2.1), descrita na pasta. O nome e o logo seguem as regras de [logos/BRAND.md](logos/BRAND.md).
+[MIT](LICENSE). O executável embute um arquivo de terceiros, o módulo do PawnIO em `third_party/pawnio`, que tem licença própria (LGPL-2.1-or-later): os detalhes estão em [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), que acompanha cada versão publicada. O nome e o logo seguem as regras de [logos/BRAND.md](logos/BRAND.md).

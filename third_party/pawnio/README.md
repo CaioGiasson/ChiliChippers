@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Origem | https://github.com/namazso/PawnIO.Modules, release 0.2.12, arquivo `release_0_2_12.zip` |
-| Código-fonte | https://github.com/namazso/PawnIO.Modules/blob/main/IntelMSR.p |
+| Código-fonte | https://github.com/namazso/PawnIO.Modules/blob/0.2.12/IntelMSR.p (na etiqueta da release embutida) |
 | Licença | LGPL-2.1-or-later (texto em `COPYING`, vindo do mesmo pacote) |
 | SHA-256 do pacote | `09698897ce19b92f1043a2e322cfcf0b1fe823e0b576971b178a65244fb0af9d` |
 | SHA-256 do módulo | `30a5a302283de1e080dfee99e686eca91d7e53e911095cb91a320fb961f1ce12` |
