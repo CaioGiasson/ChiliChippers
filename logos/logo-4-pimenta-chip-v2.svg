@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ChiliChippers - pimenta-chip">
+  <g fill="#F0502E">
+    <rect x="196" y="83" width="34" height="18" rx="7"/>
+    <rect x="196" y="113" width="34" height="18" rx="7"/>
+    <rect x="196" y="143" width="34" height="18" rx="7"/>
+    <rect x="42" y="83" width="34" height="18" rx="7"/>
+    <rect x="42" y="113" width="34" height="18" rx="7"/>
+    <rect x="42" y="143" width="34" height="18" rx="7"/>
+    <rect x="97" y="184" width="18" height="34" rx="7"/>
+    <rect x="127" y="184" width="18" height="34" rx="7"/>
+    <rect x="157" y="184" width="18" height="34" rx="7"/>
+    <path d="M100 56 H172 Q200 56 200 84 V160 Q200 188 172 188 H92 C82 198 64 216 40 228 C54 208 64 190 72 170 V84 Q72 56 100 56 Z"/>
+  </g>
+  <rect x="104" y="92" width="64" height="64" rx="12" fill="#FFD0BF"/>
+  <path d="M68 76 Q68 44 100 44 H172 Q204 44 204 76 Q187 62 170 76 Q153 62 136 76 Q119 62 102 76 Q85 62 68 76 Z" fill="#3FA34D"/>
+  <path d="M136 48 C136 32 142 22 156 16" fill="none" stroke="#3FA34D" stroke-width="16" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,28 @@
+// Icone e informacoes de versao do executavel. Compilado pelo build.rs com o rc.exe do Windows SDK.
+1 ICON "../../assets/chilichippers.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ChiliChippers contributors"
+            VALUE "FileDescription", "ChiliChippers: Chill your chips"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "InternalName", "chilichippers"
+            VALUE "LegalCopyright", "MIT License"
+            VALUE "OriginalFilename", "chilichippers.exe"
+            VALUE "ProductName", "ChiliChippers"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

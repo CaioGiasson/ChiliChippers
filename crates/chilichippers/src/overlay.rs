@@ -1,0 +1,412 @@
+//! As duas janelas que aparecem sobre a tela sem tomar o teclado: o aviso de
+//! alerta, perto da bandeja, e a espiadinha, um painel preto com os valores atuais.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::{mem, ptr};
+
+use cc_core::{AlertEvent, Config, Corner, Direction, SensorKind};
+use windows_sys::core::w;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, EndPaint, EnumDisplayMonitors, FillRect, GetDC,
+    GetMonitorInfoW, GetTextExtentPoint32W, InvalidateRect, MonitorFromPoint, ReleaseDC, SelectObject, SetBkMode,
+    SetTextColor, TextOutW, HDC, HFONT, HMONITOR, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, PAINTSTRUCT, TRANSPARENT,
+};
+use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowRect, IsWindowVisible, LoadCursorW,
+    RegisterClassW, SetWindowPos, ShowWindow, HWND_TOPMOST, IDC_ARROW, MB_ICONWARNING, SWP_NOACTIVATE,
+    SWP_SHOWWINDOW, SW_HIDE, WM_LBUTTONUP, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
+};
+
+use crate::i18n::{reading_name, tr, Msg};
+use crate::wide;
+
+// COLORREF é 0x00BBGGRR.
+const PEEK_BACKGROUND: u32 = 0x0000_0000;
+const PEEK_TEXT: u32 = 0x00CC_CCCC;
+const ALERT_BACKGROUND: u32 = 0x001E_26B3;
+const ALERT_TEXT: u32 = 0x00FF_FFFF;
+const ALERT_FONT_SIZE: u32 = 11;
+/// Distância, em pixels de 96 DPI, entre o painel e a borda da área de trabalho.
+const MARGIN: i32 = 12;
+const PADDING: i32 = 10;
+
+/// `HWND` da espiadinha, como inteiro: a thread de amostragem consulta se ela está à mostra.
+static PEEK_WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+struct Panel {
+    window: HWND,
+    font: HFONT,
+    lines: Vec<String>,
+    line_height: i32,
+}
+
+impl Panel {
+    const fn new() -> Panel {
+        Panel { window: ptr::null_mut(), font: ptr::null_mut(), lines: Vec::new(), line_height: 0 }
+    }
+}
+
+struct ActiveAlert {
+    rule: usize,
+    instance: [u8; 16],
+    kind: SensorKind,
+    text: String,
+}
+
+struct State {
+    peek: Panel,
+    alert: Panel,
+    /// A configuração com que a espiadinha foi aberta (posição, fonte, sensores).
+    peek_config: Option<Config>,
+    active: Vec<ActiveAlert>,
+    class_registered: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = const {
+        RefCell::new(State {
+            peek: Panel::new(),
+            alert: Panel::new(),
+            peek_config: None,
+            active: Vec::new(),
+            class_registered: false,
+        })
+    };
+}
+
+fn scaled(value: i32) -> i32 {
+    value * unsafe { GetDpiForSystem() } as i32 / 96
+}
+
+unsafe fn create_window() -> HWND {
+    let instance = GetModuleHandleW(ptr::null());
+    let class_name = w!("ChiliChippersPanel");
+    if !STATE.with(|s| mem::replace(&mut s.borrow_mut().class_registered, true)) {
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(window_proc),
+            hInstance: instance,
+            lpszClassName: class_name,
+            hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+            ..mem::zeroed()
+        };
+        RegisterClassW(&class);
+    }
+    // NOACTIVATE: aparece por cima de tudo sem tirar o teclado do que o usuário está fazendo.
+    CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        class_name,
+        ptr::null(),
+        WS_POPUP,
+        0,
+        0,
+        0,
+        0,
+        ptr::null_mut(),
+        ptr::null_mut(),
+        instance,
+        ptr::null(),
+    )
+}
+
+unsafe fn create_font(points: u32, face: &str) -> HFONT {
+    let height = -((points.clamp(6, 72) * GetDpiForSystem()) as i32 / 72);
+    CreateFontW(height, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, wide(face).as_ptr())
+}
+
+unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match message {
+        WM_PAINT => {
+            let mut paint: PAINTSTRUCT = mem::zeroed();
+            let dc = BeginPaint(window, &mut paint);
+            STATE.with(|state| {
+                // Durante uma atualização o estado está emprestado; a próxima pintura corrige.
+                let Ok(state) = state.try_borrow() else { return };
+                let (panel, background, text) = if window == state.peek.window {
+                    (&state.peek, PEEK_BACKGROUND, PEEK_TEXT)
+                } else {
+                    (&state.alert, ALERT_BACKGROUND, ALERT_TEXT)
+                };
+                draw(window, dc, panel, background, text);
+            });
+            EndPaint(window, &paint);
+            0
+        }
+        WM_LBUTTONUP => {
+            ShowWindow(window, SW_HIDE);
+            0
+        }
+        _ => DefWindowProcW(window, message, wparam, lparam),
+    }
+}
+
+unsafe fn draw(window: HWND, dc: HDC, panel: &Panel, background: u32, text: u32) {
+    let mut client: RECT = mem::zeroed();
+    GetClientRect(window, &mut client);
+    let brush = CreateSolidBrush(background);
+    FillRect(dc, &client, brush);
+    DeleteObject(brush);
+    let previous = SelectObject(dc, panel.font);
+    SetBkMode(dc, TRANSPARENT as i32);
+    SetTextColor(dc, text);
+    let padding = scaled(PADDING);
+    for (row, line) in panel.lines.iter().enumerate() {
+        let line: Vec<u16> = line.encode_utf16().collect();
+        TextOutW(dc, padding, padding + row as i32 * panel.line_height, line.as_ptr(), line.len() as i32);
+    }
+    SelectObject(dc, previous);
+}
+
+/// Mede o texto e devolve o tamanho da janela; guarda a altura da linha.
+unsafe fn measure(panel: &mut Panel) -> (i32, i32) {
+    let dc = GetDC(panel.window);
+    let previous = SelectObject(dc, panel.font);
+    let mut width = 0;
+    let mut size = SIZE { cx: 0, cy: 0 };
+    for line in panel.lines.iter().map(|l| l.encode_utf16().collect::<Vec<u16>>()) {
+        // Linha vazia ainda precisa de altura: mede um espaço.
+        let probe: &[u16] = if line.is_empty() { &[b' ' as u16] } else { &line };
+        GetTextExtentPoint32W(dc, probe.as_ptr(), probe.len() as i32, &mut size);
+        width = width.max(size.cx);
+    }
+    SelectObject(dc, previous);
+    ReleaseDC(panel.window, dc);
+    panel.line_height = size.cy;
+    let padding = scaled(PADDING);
+    (width + 2 * padding, panel.lines.len() as i32 * size.cy + 2 * padding)
+}
+
+unsafe extern "system" fn collect_monitor(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> i32 {
+    (*(list as *mut Vec<HMONITOR>)).push(monitor);
+    1
+}
+
+unsafe fn monitors() -> Vec<HMONITOR> {
+    let mut list: Vec<HMONITOR> = Vec::new();
+    EnumDisplayMonitors(ptr::null_mut(), ptr::null(), Some(collect_monitor), &mut list as *mut Vec<HMONITOR> as LPARAM);
+    list
+}
+
+pub unsafe fn monitor_count() -> u32 {
+    monitors().len() as u32
+}
+
+/// Área útil (sem a barra de tarefas) do monitor: 0 é o principal, 1.. na ordem do Windows.
+unsafe fn work_area(monitor: u32) -> RECT {
+    let handle = match monitors().get((monitor as usize).wrapping_sub(1)) {
+        Some(&handle) if monitor > 0 => handle,
+        _ => MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY),
+    };
+    let mut info: MONITORINFO = mem::zeroed();
+    info.cbSize = mem::size_of::<MONITORINFO>() as u32;
+    GetMonitorInfoW(handle, &mut info);
+    info.rcWork
+}
+
+fn corner_origin(area: &RECT, corner: Corner, width: i32, height: i32) -> (i32, i32) {
+    let margin = scaled(MARGIN);
+    let x = match corner {
+        Corner::TopLeft | Corner::BottomLeft => area.left + margin,
+        Corner::TopRight | Corner::BottomRight => area.right - margin - width,
+    };
+    let y = match corner {
+        Corner::TopLeft | Corner::TopRight => area.top + margin,
+        Corner::BottomLeft | Corner::BottomRight => area.bottom - margin - height,
+    };
+    (x, y)
+}
+
+unsafe fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
+    SetWindowPos(window, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(window, ptr::null(), 1);
+}
+
+unsafe fn visible(window: HWND) -> bool {
+    !window.is_null() && IsWindowVisible(window) != 0
+}
+
+// ---------------------------------------------------------------- espiadinha
+
+fn peek_lines(config: &Config) -> Vec<String> {
+    let lang = crate::lang();
+    let live: Vec<_> = crate::live_values().into_iter().filter(|sample| config.peeks(sample.kind)).collect();
+    let mut rows: Vec<(SensorKind, [u8; 16], String, String)> = live
+        .iter()
+        .map(|s| {
+            // Sensor com uma única instância (uma GPU, um disco) dispensa o nome dela.
+            let alone = live.iter().filter(|other| other.kind == s.kind).count() == 1;
+            let instance = if alone { [0; 16] } else { s.instance };
+            (s.kind, s.instance, reading_name(lang, s.kind, &instance, &s.label), s.unit.format(s.value))
+        })
+        .collect();
+    if rows.is_empty() {
+        return vec![tr(lang, Msg::NoData).to_string()];
+    }
+    // Ordem alfabética; número no fim do nome ("Core 10") ordena como número.
+    rows.sort_by_cached_key(|row| {
+        let name = row.2.to_lowercase();
+        let stem = name.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+        let number = name[stem.len()..].parse::<u64>().unwrap_or(0);
+        (stem, number, row.1)
+    });
+    let name_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
+    let value_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
+    rows.iter().map(|(_, _, name, value)| format!("{name:<name_width$}  {value:>value_width$}")).collect()
+}
+
+/// Pode ser chamada de qualquer thread.
+pub fn peek_visible() -> bool {
+    unsafe { visible(PEEK_WINDOW.load(Ordering::Relaxed) as HWND) }
+}
+
+/// Mostra a espiadinha se estiver escondida, esconde se estiver à mostra.
+pub unsafe fn toggle_peek(config: &Config) {
+    if peek_visible() {
+        hide_peek();
+        return;
+    }
+    let (stale_window, stale_font) = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.peek_config = Some(config.clone());
+        (mem::replace(&mut state.peek.window, ptr::null_mut()), mem::replace(&mut state.peek.font, ptr::null_mut()))
+    });
+    // Recriar a cada abertura garante que posição e fonte novas valham.
+    PEEK_WINDOW.store(0, Ordering::Relaxed);
+    if !stale_window.is_null() {
+        DestroyWindow(stale_window);
+        DeleteObject(stale_font);
+    }
+    let window = create_window();
+    let font = create_font(config.peek.font_size, "Consolas");
+    PEEK_WINDOW.store(window as isize, Ordering::Relaxed);
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.peek.window = window;
+        state.peek.font = font;
+    });
+    refresh_peek();
+}
+
+pub unsafe fn hide_peek() {
+    let window = STATE.with(|s| s.borrow().peek.window);
+    if !window.is_null() {
+        ShowWindow(window, SW_HIDE);
+    }
+}
+
+/// Atualiza valores, tamanho e posição. Chamada a cada leitura nova, enquanto visível,
+/// e uma vez ao abrir.
+pub unsafe fn refresh_peek() {
+    let prepared = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let config = state.peek_config.clone()?;
+        if state.peek.window.is_null() {
+            return None;
+        }
+        state.peek.lines = peek_lines(&config);
+        let size = measure(&mut state.peek);
+        Some((state.peek.window, config.peek, size, state.alert.window))
+    });
+    let Some((window, style, (width, height), alert)) = prepared else { return };
+
+    let area = work_area(style.monitor);
+    let (x, mut y) = corner_origin(&area, style.corner, width, height);
+    // No mesmo canto que o aviso de alerta, a espiadinha fica logo acima dele.
+    if visible(alert) {
+        let mut taken: RECT = mem::zeroed();
+        GetWindowRect(alert, &mut taken);
+        let overlaps = x < taken.right && x + width > taken.left && y < taken.bottom && y + height > taken.top;
+        if overlaps {
+            y = taken.top - scaled(MARGIN) / 2 - height;
+        }
+    }
+    place(window, x, y, width, height);
+}
+
+// -------------------------------------------------------------------- alertas
+
+/// Registra o disparo ou o fim de um alerta e atualiza o aviso perto da bandeja.
+pub unsafe fn alert(event: &AlertEvent) {
+    let lang = crate::lang();
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.active.retain(|a| !(a.rule == event.rule && a.instance == event.instance));
+        if event.raised {
+            let sign = match event.direction {
+                Direction::Above => '>',
+                Direction::Below => '<',
+            };
+            let text = format!(
+                "{}: {}  ({sign} {})",
+                reading_name(lang, event.kind, &event.instance, &event.label),
+                event.unit.format(event.value),
+                event.unit.format(event.trigger)
+            );
+            state.active.push(ActiveAlert { rule: event.rule, instance: event.instance, kind: event.kind, text });
+            state.active.sort_by_key(|a| (a.kind, a.rule, a.instance));
+        }
+    });
+    if event.raised {
+        // Um som do próprio Windows, uma vez por disparo.
+        MessageBeep(MB_ICONWARNING);
+        show_alerts();
+    } else if visible(STATE.with(|s| s.borrow().alert.window)) {
+        show_alerts();
+    }
+    if peek_visible() {
+        refresh_peek();
+    }
+}
+
+/// Esquece todos os alertas (a coleta foi reiniciada).
+pub unsafe fn clear_alerts() {
+    let window = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.active.clear();
+        state.alert.window
+    });
+    if !window.is_null() {
+        ShowWindow(window, SW_HIDE);
+    }
+}
+
+unsafe fn show_alerts() {
+    let lang = crate::lang();
+    let (window, existed) = STATE.with(|s| {
+        let state = s.borrow();
+        (state.alert.window, !state.alert.window.is_null())
+    });
+    let window = if existed { window } else { create_window() };
+    let font = if existed { ptr::null_mut() } else { create_font(ALERT_FONT_SIZE, "Segoe UI") };
+
+    let size = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        if !existed {
+            state.alert.window = window;
+            state.alert.font = font;
+        }
+        if state.active.is_empty() {
+            return None;
+        }
+        let mut lines = vec![tr(lang, Msg::AlertTitle).to_string(), String::new()];
+        lines.extend(state.active.iter().map(|a| a.text.clone()));
+        lines.extend([String::new(), tr(lang, Msg::AlertDismiss).to_string()]);
+        state.alert.lines = lines;
+        Some(measure(&mut state.alert))
+    });
+    match size {
+        Some((width, height)) => {
+            // Canto inferior direito do monitor principal: é onde fica a bandeja.
+            let (x, y) = corner_origin(&work_area(0), Corner::BottomRight, width, height);
+            place(window, x, y, width, height);
+        }
+        None => {
+            ShowWindow(window, SW_HIDE);
+        }
+    }
+}

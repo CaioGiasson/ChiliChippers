@@ -1,0 +1,11 @@
+[package]
+name = "cc-core"
+description = "Núcleo do ChiliChippers: sensores, amostragem, sumarização e configuração"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cc-logfmt = { version = "0.1.0", path = "../cc-logfmt" }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"

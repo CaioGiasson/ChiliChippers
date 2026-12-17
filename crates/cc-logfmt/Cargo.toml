@@ -1,0 +1,8 @@
+[package]
+name = "cc-logfmt"
+description = "Formato do log binário rotativo do ChiliChippers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

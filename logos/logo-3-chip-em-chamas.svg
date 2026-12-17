@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ChiliChippers - chip em chamas">
+  <g fill="#FF9A2E">
+    <rect x="78" y="194" width="20" height="40" rx="8"/>
+    <rect x="118" y="194" width="20" height="40" rx="8"/>
+    <rect x="158" y="194" width="20" height="40" rx="8"/>
+    <rect x="22" y="98" width="40" height="20" rx="8"/>
+    <rect x="22" y="134" width="40" height="20" rx="8"/>
+    <rect x="22" y="170" width="40" height="20" rx="8"/>
+    <rect x="194" y="98" width="40" height="20" rx="8"/>
+    <rect x="194" y="134" width="40" height="20" rx="8"/>
+    <rect x="194" y="170" width="40" height="20" rx="8"/>
+  </g>
+  <rect x="53" y="77" width="150" height="130" rx="26" fill="#2B3440" stroke="#FF9A2E" stroke-width="10"/>
+  <path d="M130 14 C158 50 184 76 184 122 C184 156 160 182 128 182 C96 182 72 156 72 122 C72 98 84 82 96 66 C100 82 108 90 116 90 C110 62 116 36 130 14 Z" fill="#FF4D1A"/>
+  <path d="M128 96 C144 114 154 126 154 142 C154 158 142 170 128 170 C114 170 102 158 102 142 C102 126 112 114 128 96 Z" fill="#FFD23F"/>
+</svg>
