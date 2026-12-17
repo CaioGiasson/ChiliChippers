@@ -33,6 +33,8 @@ fn expected_command() -> Option<Vec<u16>> {
 fn registered_command() -> Option<Vec<u16>> {
     let mut buffer = [0u16; 1024];
     let mut bytes = mem::size_of_val(&buffer) as u32;
+    // SAFETY: `RUN_KEY` e `VALUE` são literais `w!` terminados em NUL; `buffer` é local e `bytes`
+    // informa o tamanho dele em bytes, então a API não escreve além dos 1024 `u16`.
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -112,8 +114,11 @@ fn set_run_value(enabled: bool) -> bool {
     let status = if enabled {
         let Some(command) = expected_command() else { return false };
         let bytes = mem::size_of_val(command.as_slice()) as u32;
+        // SAFETY: `command` segue vivo até o fim da chamada, termina em NUL (`expected_command`) e
+        // `bytes` é o tamanho exato do slice em bytes; os nomes são literais `w!` terminados em NUL.
         unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE, REG_SZ, command.as_ptr().cast(), bytes) }
     } else {
+        // SAFETY: só recebe a chave predefinida `HKEY_CURRENT_USER` e literais `w!` terminados em NUL.
         unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE) }
     };
     status == 0 || !enabled
@@ -137,6 +142,8 @@ pub fn set_autostart(enabled: bool, elevated: bool) -> bool {
 
 /// O processo atual roda com privilégio de administrador?
 pub fn is_elevated() -> bool {
+    // SAFETY: `token` só é usado e fechado depois de `OpenProcessToken` ter dado certo, e é fechado
+    // uma única vez; `elevation` e `returned` são locais, com o tamanho exato de `TOKEN_ELEVATION` informado.
     unsafe {
         let mut token = ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {

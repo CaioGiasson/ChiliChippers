@@ -86,6 +86,8 @@ impl Gpu {
             let key = instance_key(&name, *ordinal);
             *ordinal += 1;
             let (nodes, segments) = match statistics(info.AdapterLuid, D3DKMT_QUERYSTATISTICS_ADAPTER, 0) {
+                // SAFETY: a consulta foi do tipo ADAPTER e deu certo, então `AdapterInformation` é o
+                // membro que o kernel preencheu; a união só tem inteiros, válidos com qualquer bit.
                 Some(stats) => unsafe {
                     (stats.QueryResult.AdapterInformation.NodeCount, stats.QueryResult.AdapterInformation.NbSegments)
                 },
@@ -93,6 +95,8 @@ impl Gpu {
             };
             let nodes = (0..nodes)
                 .filter(|&node| {
+                    // SAFETY: a consulta foi do tipo NODE e deu certo, então `NodeInformation` é o
+                    // membro que o kernel preencheu; a união só tem inteiros, válidos com qualquer bit.
                     statistics(info.AdapterLuid, D3DKMT_QUERYSTATISTICS_NODE, node).is_some_and(|stats| unsafe {
                         stats.QueryResult.NodeInformation.GlobalInformation.RunningTime > 0
                     })
@@ -127,6 +131,7 @@ impl Source for Gpu {
             };
 
             if self.want_temperature {
+                // SAFETY: `D3DKMT_ADAPTER_PERFDATA` só tem campos inteiros; tudo zero é um valor válido.
                 let mut perf: D3DKMT_ADAPTER_PERFDATA = unsafe { mem::zeroed() };
                 // Temperatura em décimos de grau; zero significa "o driver não informa".
                 if query_adapter(adapter.handle.0, KMTQAITYPE_ADAPTERPERFDATA, &mut perf) && perf.Temperature > 0 {
@@ -139,6 +144,8 @@ impl Source for Gpu {
                 let mut busiest = None::<f64>;
                 for &node in &adapter.nodes {
                     let Some(stats) = statistics(adapter.luid, D3DKMT_QUERYSTATISTICS_NODE, node) else { continue };
+                    // SAFETY: a consulta foi do tipo NODE e deu certo, então `NodeInformation` é o
+                    // membro que o kernel preencheu; a união só tem inteiros, válidos com qualquer bit.
                     let total = unsafe { stats.QueryResult.NodeInformation.GlobalInformation.RunningTime };
                     let previous = self.running.insert((adapter.key, node), total);
                     if let (Some(previous), Some(elapsed)) = (previous, elapsed) {
@@ -160,6 +167,8 @@ impl Source for Gpu {
                     let Some(stats) = statistics(adapter.luid, D3DKMT_QUERYSTATISTICS_SEGMENT, segment) else {
                         continue;
                     };
+                    // SAFETY: a consulta foi do tipo SEGMENT e deu certo, então `SegmentInformation` é o
+                    // membro que o kernel preencheu; a referência não sobrevive a `stats`, que é local.
                     let segment_info = unsafe { &stats.QueryResult.SegmentInformation };
                     if segment_info.Aperture == 0 {
                         dedicated = Some(dedicated.unwrap_or(0) + segment_info.BytesResident);
@@ -183,14 +192,19 @@ struct CloseOnDrop(u32);
 
 impl Drop for CloseOnDrop {
     fn drop(&mut self) {
+        // SAFETY: o handle veio aberto de `D3DKMTEnumAdapters2` e cada um é embrulhado num único
+        // `CloseOnDrop`, então é fechado uma só vez; a struct do pedido vive até o fim da chamada.
         unsafe { D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: self.0 }) };
     }
 }
 
 /// Os handles devolvidos estão abertos: quem chama fecha cada um.
 fn adapters() -> Vec<D3DKMT_ADAPTERINFO> {
+    // SAFETY: `D3DKMT_ADAPTERINFO` só tem inteiros (handle, LUID, contadores); tudo zero é válido.
     let mut list: [D3DKMT_ADAPTERINFO; MAX_ADAPTERS] = unsafe { mem::zeroed() };
     let mut request = D3DKMT_ENUMADAPTERS2 { NumAdapters: MAX_ADAPTERS as u32, pAdapters: list.as_mut_ptr() };
+    // SAFETY: `pAdapters` aponta para `list`, que vive até depois da chamada e tem exatamente os
+    // `MAX_ADAPTERS` elementos informados em `NumAdapters`.
     if unsafe { D3DKMTEnumAdapters2(&mut request) } < 0 {
         return Vec::new();
     }
@@ -204,10 +218,13 @@ fn query_adapter<T>(adapter: u32, kind: i32, data: &mut T) -> bool {
         pPrivateDriverData: (data as *mut T).cast::<c_void>(),
         PrivateDriverDataSize: mem::size_of::<T>() as u32,
     };
+    // SAFETY: `pPrivateDriverData` vem de um `&mut T` exclusivo, com `size_of::<T>()` informado, então
+    // o kernel não escreve fora de `data`; quem chama só passa tipos de inteiros, válidos com qualquer bit.
     unsafe { D3DKMTQueryAdapterInfo(&mut query) >= 0 }
 }
 
 fn adapter_name(adapter: u32) -> String {
+    // SAFETY: `D3DKMT_ADAPTERREGISTRYINFO` é só um conjunto de vetores de `u16`; tudo zero é válido.
     let mut info: D3DKMT_ADAPTERREGISTRYINFO = unsafe { mem::zeroed() };
     if !query_adapter(adapter, KMTQAITYPE_ADAPTERREGISTRYINFO, &mut info) {
         return "GPU".into();
@@ -218,13 +235,17 @@ fn adapter_name(adapter: u32) -> String {
 }
 
 fn statistics(luid: LUID, kind: i32, index: u32) -> Option<D3DKMT_QUERYSTATISTICS> {
+    // SAFETY: `D3DKMT_QUERYSTATISTICS` só tem inteiros, uniões de inteiros e o ponteiro `hProcess`,
+    // para o qual nulo é válido; tudo zero é um valor válido.
     let mut query: D3DKMT_QUERYSTATISTICS = unsafe { mem::zeroed() };
     query.Type = kind;
     query.AdapterLuid = luid;
     query.hProcess = ptr::null_mut();
     // NodeId e SegmentId ocupam o mesmo lugar na união.
     query.Anonymous.QueryNode.NodeId = index;
-    (unsafe { D3DKMTQueryStatistics(&query) } >= 0).then_some(query)
+    // SAFETY: `query` é local, está toda inicializada e vive até o fim da chamada. O kernel escreve
+    // em `QueryResult` embora a assinatura peça `*const`, por isso o ponteiro sai de `&mut`.
+    (unsafe { D3DKMTQueryStatistics(ptr::addr_of_mut!(query).cast_const()) } >= 0).then_some(query)
 }
 
 /// O LUID do adaptador muda a cada boot, então a identidade no log vem do nome

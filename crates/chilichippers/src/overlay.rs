@@ -81,130 +81,171 @@ thread_local! {
 }
 
 fn scaled(value: i32) -> i32 {
+    // SAFETY: `GetDpiForSystem` não recebe ponteiro nem handle e não tem pré-condição.
     value * unsafe { GetDpiForSystem() } as i32 / 96
 }
 
-unsafe fn create_window() -> HWND {
-    let instance = GetModuleHandleW(ptr::null());
-    let class_name = w!("ChiliChippersPanel");
-    if !STATE.with(|s| mem::replace(&mut s.borrow_mut().class_registered, true)) {
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(window_proc),
-            hInstance: instance,
-            lpszClassName: class_name,
-            hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
-            ..mem::zeroed()
-        };
-        RegisterClassW(&class);
+fn create_window() -> HWND {
+    // SAFETY: o nome da classe é um literal `w!`, estático e terminado em NUL; `WNDCLASSW` zerada é válida
+    // (ponteiros nulos, `None`) e só precisa viver até o fim do `RegisterClassW`; os demais ponteiros são nulos,
+    // que as APIs aceitam.
+    unsafe {
+        let instance = GetModuleHandleW(ptr::null());
+        let class_name = w!("ChiliChippersPanel");
+        if !STATE.with(|s| mem::replace(&mut s.borrow_mut().class_registered, true)) {
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(window_proc),
+                hInstance: instance,
+                lpszClassName: class_name,
+                hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+                ..mem::zeroed()
+            };
+            RegisterClassW(&class);
+        }
+        // NOACTIVATE: aparece por cima de tudo sem tirar o teclado do que o usuário está fazendo.
+        CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class_name,
+            ptr::null(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            instance,
+            ptr::null(),
+        )
     }
-    // NOACTIVATE: aparece por cima de tudo sem tirar o teclado do que o usuário está fazendo.
-    CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        class_name,
-        ptr::null(),
-        WS_POPUP,
-        0,
-        0,
-        0,
-        0,
-        ptr::null_mut(),
-        ptr::null_mut(),
-        instance,
-        ptr::null(),
-    )
 }
 
-unsafe fn create_font(points: u32, face: &str) -> HFONT {
-    let height = -((points.clamp(6, 72) * GetDpiForSystem()) as i32 / 72);
-    CreateFontW(height, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, wide(face).as_ptr())
+fn create_font(points: u32, face: &str) -> HFONT {
+    // SAFETY: `GetDpiForSystem` não recebe ponteiro nem handle e não tem pré-condição.
+    let height = -((points.clamp(6, 72) * unsafe { GetDpiForSystem() }) as i32 / 72);
+    // SAFETY: o nome da fonte vem de `wide`, termina em NUL e vive até o fim da chamada, que o copia.
+    unsafe { CreateFontW(height, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, wide(face).as_ptr()) }
 }
 
 unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match message {
-        WM_PAINT => {
-            let mut paint: PAINTSTRUCT = mem::zeroed();
-            let dc = BeginPaint(window, &mut paint);
-            STATE.with(|state| {
-                // Durante uma atualização o estado está emprestado; a próxima pintura corrige.
-                let Ok(state) = state.try_borrow() else { return };
-                let (panel, background, text) = if window == state.peek.window {
-                    (&state.peek, PEEK_BACKGROUND, PEEK_TEXT)
-                } else {
-                    (&state.alert, ALERT_BACKGROUND, ALERT_TEXT)
-                };
-                draw(window, dc, panel, background, text);
-            });
-            EndPaint(window, &paint);
-            0
+    // SAFETY: o Windows chama este procedimento na thread que criou o painel, com `window` vivo. `PAINTSTRUCT`
+    // zerada é válida e é preenchida pelo `BeginPaint`, cujo `dc` vale até o `EndPaint` desta mesma mensagem,
+    // depois do `draw`.
+    unsafe {
+        match message {
+            WM_PAINT => {
+                let mut paint: PAINTSTRUCT = mem::zeroed();
+                let dc = BeginPaint(window, &mut paint);
+                STATE.with(|state| {
+                    // Durante uma atualização o estado está emprestado; a próxima pintura corrige.
+                    let Ok(state) = state.try_borrow() else { return };
+                    let (panel, background, text) = if window == state.peek.window {
+                        (&state.peek, PEEK_BACKGROUND, PEEK_TEXT)
+                    } else {
+                        (&state.alert, ALERT_BACKGROUND, ALERT_TEXT)
+                    };
+                    draw(window, dc, panel, background, text);
+                });
+                EndPaint(window, &paint);
+                0
+            }
+            WM_LBUTTONUP => {
+                ShowWindow(window, SW_HIDE);
+                0
+            }
+            _ => DefWindowProcW(window, message, wparam, lparam),
         }
-        WM_LBUTTONUP => {
-            ShowWindow(window, SW_HIDE);
-            0
-        }
-        _ => DefWindowProcW(window, message, wparam, lparam),
     }
 }
 
+/// # Safety
+/// `dc` precisa ser um contexto de dispositivo válido de `window`, e `panel.font` uma fonte viva ou nula.
 unsafe fn draw(window: HWND, dc: HDC, panel: &Panel, background: u32, text: u32) {
-    let mut client: RECT = mem::zeroed();
-    GetClientRect(window, &mut client);
-    let brush = CreateSolidBrush(background);
-    FillRect(dc, &client, brush);
-    DeleteObject(brush);
-    let previous = SelectObject(dc, panel.font);
-    SetBkMode(dc, TRANSPARENT as i32);
-    SetTextColor(dc, text);
-    let padding = scaled(PADDING);
-    for (row, line) in panel.lines.iter().enumerate() {
-        let line: Vec<u16> = line.encode_utf16().collect();
-        TextOutW(dc, padding, padding + row as i32 * panel.line_height, line.as_ptr(), line.len() as i32);
+    // SAFETY: `client` é local; o pincel criado aqui é apagado depois do uso; cada linha vai com o próprio
+    // comprimento (sem depender de NUL) e vive até o fim do `TextOutW`; a fonte anterior volta ao `dc` antes de
+    // sair.
+    unsafe {
+        let mut client: RECT = mem::zeroed();
+        GetClientRect(window, &mut client);
+        let brush = CreateSolidBrush(background);
+        FillRect(dc, &client, brush);
+        DeleteObject(brush);
+        let previous = SelectObject(dc, panel.font);
+        SetBkMode(dc, TRANSPARENT as i32);
+        SetTextColor(dc, text);
+        let padding = scaled(PADDING);
+        for (row, line) in panel.lines.iter().enumerate() {
+            let line: Vec<u16> = line.encode_utf16().collect();
+            TextOutW(dc, padding, padding + row as i32 * panel.line_height, line.as_ptr(), line.len() as i32);
+        }
+        SelectObject(dc, previous);
     }
-    SelectObject(dc, previous);
 }
 
 /// Mede o texto e devolve o tamanho da janela; guarda a altura da linha.
+///
+/// # Safety
+/// `panel.window` precisa ser nulo ou uma janela viva desta thread, e `panel.font` nula ou uma fonte viva.
 unsafe fn measure(panel: &mut Panel) -> (i32, i32) {
-    let dc = GetDC(panel.window);
-    let previous = SelectObject(dc, panel.font);
-    let mut width = 0;
-    let mut size = SIZE { cx: 0, cy: 0 };
-    for line in panel.lines.iter().map(|l| l.encode_utf16().collect::<Vec<u16>>()) {
-        // Linha vazia ainda precisa de altura: mede um espaço.
-        let probe: &[u16] = if line.is_empty() { &[b' ' as u16] } else { &line };
-        GetTextExtentPoint32W(dc, probe.as_ptr(), probe.len() as i32, &mut size);
-        width = width.max(size.cx);
+    // SAFETY: o `dc` obtido aqui é devolvido com `ReleaseDC` antes de sair, já com a fonte anterior restaurada;
+    // `probe` vai com o próprio comprimento (sem depender de NUL) e `size` é local.
+    unsafe {
+        let dc = GetDC(panel.window);
+        let previous = SelectObject(dc, panel.font);
+        let mut width = 0;
+        let mut size = SIZE { cx: 0, cy: 0 };
+        for line in panel.lines.iter().map(|l| l.encode_utf16().collect::<Vec<u16>>()) {
+            // Linha vazia ainda precisa de altura: mede um espaço.
+            let probe: &[u16] = if line.is_empty() { &[b' ' as u16] } else { &line };
+            GetTextExtentPoint32W(dc, probe.as_ptr(), probe.len() as i32, &mut size);
+            width = width.max(size.cx);
+        }
+        SelectObject(dc, previous);
+        ReleaseDC(panel.window, dc);
+        panel.line_height = size.cy;
+        let padding = scaled(PADDING);
+        (width + 2 * padding, panel.lines.len() as i32 * size.cy + 2 * padding)
     }
-    SelectObject(dc, previous);
-    ReleaseDC(panel.window, dc);
-    panel.line_height = size.cy;
-    let padding = scaled(PADDING);
-    (width + 2 * padding, panel.lines.len() as i32 * size.cy + 2 * padding)
 }
 
+/// # Safety
+/// `list` precisa ser o endereço de um `Vec<HMONITOR>` vivo e sem outro empréstimo.
 unsafe extern "system" fn collect_monitor(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> i32 {
-    (*(list as *mut Vec<HMONITOR>)).push(monitor);
-    1
+    // SAFETY: `list` é o endereço do `Vec<HMONITOR>` local de `monitors`, único lugar que passa este callback; o
+    // `EnumDisplayMonitors` o chama de forma síncrona, na mesma thread, com o vetor vivo e sem outro empréstimo.
+    unsafe {
+        (*(list as *mut Vec<HMONITOR>)).push(monitor);
+        1
+    }
 }
 
-unsafe fn monitors() -> Vec<HMONITOR> {
+fn monitors() -> Vec<HMONITOR> {
     let mut list: Vec<HMONITOR> = Vec::new();
-    EnumDisplayMonitors(ptr::null_mut(), ptr::null(), Some(collect_monitor), &mut list as *mut Vec<HMONITOR> as LPARAM);
+    // SAFETY: `collect_monitor` recebe o endereço de `list`, que vive e não é tocado por mais ninguém durante a
+    // chamada: a enumeração é síncrona e termina antes de `EnumDisplayMonitors` voltar.
+    unsafe {
+        EnumDisplayMonitors(ptr::null_mut(), ptr::null(), Some(collect_monitor), &mut list as *mut Vec<HMONITOR> as LPARAM)
+    };
     list
 }
 
-pub unsafe fn monitor_count() -> u32 {
+pub fn monitor_count() -> u32 {
     monitors().len() as u32
 }
 
 /// Área útil (sem a barra de tarefas) do monitor: 0 é o principal, 1.. na ordem do Windows.
-unsafe fn work_area(monitor: u32) -> RECT {
+fn work_area(monitor: u32) -> RECT {
     let handle = match monitors().get((monitor as usize).wrapping_sub(1)) {
         Some(&handle) if monitor > 0 => handle,
-        _ => MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY),
+        // SAFETY: recebe o ponto por valor, sem ponteiro, e com `MONITOR_DEFAULTTOPRIMARY` sempre devolve um monitor.
+        _ => unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) },
     };
-    let mut info: MONITORINFO = mem::zeroed();
+    // SAFETY: `MONITORINFO` só tem inteiros, então zerada é válida.
+    let mut info: MONITORINFO = unsafe { mem::zeroed() };
     info.cbSize = mem::size_of::<MONITORINFO>() as u32;
-    GetMonitorInfoW(handle, &mut info);
+    // SAFETY: `info` é local e leva em `cbSize` o próprio tamanho; se o monitor já saiu do sistema, a chamada
+    // falha e `info` fica zerada.
+    unsafe { GetMonitorInfoW(handle, &mut info) };
     info.rcWork
 }
 
@@ -221,13 +262,21 @@ fn corner_origin(area: &RECT, corner: Corner, width: i32, height: i32) -> (i32, 
     (x, y)
 }
 
+/// # Safety
+/// `window` precisa ser nulo ou um painel vivo desta thread.
 unsafe fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
-    SetWindowPos(window, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    InvalidateRect(window, ptr::null(), 1);
+    // SAFETY: o único ponteiro é o retângulo nulo do `InvalidateRect`, que significa a janela inteira; `window` é
+    // garantido por quem chama.
+    unsafe {
+        SetWindowPos(window, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        InvalidateRect(window, ptr::null(), 1);
+    }
 }
 
-unsafe fn visible(window: HWND) -> bool {
-    !window.is_null() && IsWindowVisible(window) != 0
+fn visible(window: HWND) -> bool {
+    // SAFETY: `IsWindowVisible` só consulta: aceita qualquer thread e devolve falso para um HWND já destruído,
+    // sem tocar em memória nossa.
+    !window.is_null() && unsafe { IsWindowVisible(window) } != 0
 }
 
 // ---------------------------------------------------------------- espiadinha
@@ -261,11 +310,11 @@ fn peek_lines(config: &Config) -> Vec<String> {
 
 /// Pode ser chamada de qualquer thread.
 pub fn peek_visible() -> bool {
-    unsafe { visible(PEEK_WINDOW.load(Ordering::Relaxed) as HWND) }
+    visible(PEEK_WINDOW.load(Ordering::Relaxed) as HWND)
 }
 
 /// Mostra a espiadinha se estiver escondida, esconde se estiver à mostra.
-pub unsafe fn toggle_peek(config: &Config) {
+pub fn toggle_peek(config: &Config) {
     if peek_visible() {
         hide_peek();
         return;
@@ -278,8 +327,12 @@ pub unsafe fn toggle_peek(config: &Config) {
     // Recriar a cada abertura garante que posição e fonte novas valham.
     PEEK_WINDOW.store(0, Ordering::Relaxed);
     if !stale_window.is_null() {
-        DestroyWindow(stale_window);
-        DeleteObject(stale_font);
+        // SAFETY: janela e fonte foram criadas por esta thread (vêm do `thread_local`) e acabaram de sair do
+        // estado, então ninguém mais as usa; a janela é destruída antes da fonte que ela desenhava.
+        unsafe {
+            DestroyWindow(stale_window);
+            DeleteObject(stale_font);
+        }
     }
     let window = create_window();
     let font = create_font(config.peek.font_size, "Consolas");
@@ -292,16 +345,17 @@ pub unsafe fn toggle_peek(config: &Config) {
     refresh_peek();
 }
 
-pub unsafe fn hide_peek() {
+pub fn hide_peek() {
     let window = STATE.with(|s| s.borrow().peek.window);
     if !window.is_null() {
-        ShowWindow(window, SW_HIDE);
+        // SAFETY: a janela vem do `thread_local`, logo foi criada por esta thread; só o handle é passado.
+        unsafe { ShowWindow(window, SW_HIDE) };
     }
 }
 
 /// Atualiza valores, tamanho e posição. Chamada a cada leitura nova, enquanto visível,
 /// e uma vez ao abrir.
-pub unsafe fn refresh_peek() {
+pub fn refresh_peek() {
     let prepared = STATE.with(|s| {
         let mut state = s.borrow_mut();
         let config = state.peek_config.clone()?;
@@ -309,7 +363,9 @@ pub unsafe fn refresh_peek() {
             return None;
         }
         state.peek.lines = peek_lines(&config);
-        let size = measure(&mut state.peek);
+        // SAFETY: a janela acabou de ser conferida contra nulo e, como a fonte, foi criada por esta thread em
+        // `toggle_peek`, que guarda as duas juntas no estado.
+        let size = unsafe { measure(&mut state.peek) };
         Some((state.peek.window, config.peek, size, state.alert.window))
     });
     let Some((window, style, (width, height), alert)) = prepared else { return };
@@ -318,20 +374,22 @@ pub unsafe fn refresh_peek() {
     let (x, mut y) = corner_origin(&area, style.corner, width, height);
     // No mesmo canto que o aviso de alerta, a espiadinha fica logo acima dele.
     if visible(alert) {
-        let mut taken: RECT = mem::zeroed();
-        GetWindowRect(alert, &mut taken);
+        let mut taken = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: `alert` vem do `thread_local` e está visível, logo vivo; `taken` é local.
+        unsafe { GetWindowRect(alert, &mut taken) };
         let overlaps = x < taken.right && x + width > taken.left && y < taken.bottom && y + height > taken.top;
         if overlaps {
             y = taken.top - scaled(MARGIN) / 2 - height;
         }
     }
-    place(window, x, y, width, height);
+    // SAFETY: `window` é a espiadinha guardada no `thread_local`, conferida contra nulo acima e criada por esta thread.
+    unsafe { place(window, x, y, width, height) };
 }
 
 // -------------------------------------------------------------------- alertas
 
 /// Registra o disparo ou o fim de um alerta e atualiza o aviso perto da bandeja.
-pub unsafe fn alert(event: &AlertEvent) {
+pub fn alert(event: &AlertEvent) {
     let lang = crate::lang();
     STATE.with(|s| {
         let mut state = s.borrow_mut();
@@ -353,7 +411,8 @@ pub unsafe fn alert(event: &AlertEvent) {
     });
     if event.raised {
         // Um som do próprio Windows, uma vez por disparo.
-        MessageBeep(MB_ICONWARNING);
+        // SAFETY: `MessageBeep` recebe só um inteiro e não tem pré-condição.
+        unsafe { MessageBeep(MB_ICONWARNING) };
         show_alerts();
     } else if visible(STATE.with(|s| s.borrow().alert.window)) {
         show_alerts();
@@ -364,18 +423,19 @@ pub unsafe fn alert(event: &AlertEvent) {
 }
 
 /// Esquece todos os alertas (a coleta foi reiniciada).
-pub unsafe fn clear_alerts() {
+pub fn clear_alerts() {
     let window = STATE.with(|s| {
         let mut state = s.borrow_mut();
         state.active.clear();
         state.alert.window
     });
     if !window.is_null() {
-        ShowWindow(window, SW_HIDE);
+        // SAFETY: a janela vem do `thread_local`, logo foi criada por esta thread; só o handle é passado.
+        unsafe { ShowWindow(window, SW_HIDE) };
     }
 }
 
-unsafe fn show_alerts() {
+fn show_alerts() {
     let lang = crate::lang();
     let (window, existed) = STATE.with(|s| {
         let state = s.borrow();
@@ -397,16 +457,21 @@ unsafe fn show_alerts() {
         lines.extend(state.active.iter().map(|a| a.text.clone()));
         lines.extend([String::new(), tr(lang, Msg::AlertDismiss).to_string()]);
         state.alert.lines = lines;
-        Some(measure(&mut state.alert))
+        // SAFETY: janela e fonte do aviso foram criadas por esta thread, aqui mesmo ou numa chamada anterior, e
+        // ficam guardadas juntas no `thread_local`; se a criação falhou, são nulas, o que `measure` aceita.
+        Some(unsafe { measure(&mut state.alert) })
     });
     match size {
         Some((width, height)) => {
             // Canto inferior direito do monitor principal: é onde fica a bandeja.
             let (x, y) = corner_origin(&work_area(0), Corner::BottomRight, width, height);
-            place(window, x, y, width, height);
+            // SAFETY: `window` é o aviso desta thread, o já guardado no `thread_local` ou o recém-criado (nulo
+            // se a criação falhou).
+            unsafe { place(window, x, y, width, height) };
         }
         None => {
-            ShowWindow(window, SW_HIDE);
+            // SAFETY: mesma janela do ramo acima; só o handle é passado.
+            unsafe { ShowWindow(window, SW_HIDE) };
         }
     }
 }
