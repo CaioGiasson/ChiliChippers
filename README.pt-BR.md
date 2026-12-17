@@ -31,7 +31,7 @@ Na primeira execução o Windows pode mostrar a tela azul "O Windows protegeu o 
 
 ### Como conferir o arquivo baixado
 
-Nenhum executável é compilado na máquina de alguém: cada versão é compilada pelo GitHub Actions a partir da etiqueta da versão, pelo roteiro em [.github/workflows/release.yml](.github/workflows/release.yml), e publicada junto com um atestado de origem.
+Nenhum executável publicado é compilado em computador pessoal: cada versão é compilada pelo GitHub Actions a partir da etiqueta da versão, pelo roteiro em [.github/workflows/release.yml](.github/workflows/release.yml), e publicada junto com um atestado de origem.
 
 Para conferir que o arquivo não foi alterado, compare o resultado deste comando com o conteúdo do `SHA256SUMS.txt` da versão:
 
