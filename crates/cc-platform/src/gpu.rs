@@ -78,7 +78,8 @@ impl Gpu {
         for info in adapters() {
             let handle = CloseOnDrop(info.hAdapter);
             let mut kind = 0u32;
-            if !query_adapter(handle.0, KMTQAITYPE_ADAPTERTYPE, &mut kind) || kind & ADAPTER_TYPE_SOFTWARE != 0 {
+            // SAFETY: `u32` aceita qualquer padrão de bits.
+            if !unsafe { query_adapter(handle.0, KMTQAITYPE_ADAPTERTYPE, &mut kind) } || kind & ADAPTER_TYPE_SOFTWARE != 0 {
                 continue;
             }
             let name = adapter_name(handle.0);
@@ -134,7 +135,9 @@ impl Source for Gpu {
                 // SAFETY: `D3DKMT_ADAPTER_PERFDATA` só tem campos inteiros; tudo zero é um valor válido.
                 let mut perf: D3DKMT_ADAPTER_PERFDATA = unsafe { mem::zeroed() };
                 // Temperatura em décimos de grau; zero significa "o driver não informa".
-                if query_adapter(adapter.handle.0, KMTQAITYPE_ADAPTERPERFDATA, &mut perf) && perf.Temperature > 0 {
+                // SAFETY: a estrutura só tem inteiros, então qualquer conteúdo gravado pelo kernel é válido.
+                let answered = unsafe { query_adapter(adapter.handle.0, KMTQAITYPE_ADAPTERPERFDATA, &mut perf) };
+                if answered && perf.Temperature > 0 {
                     push(out, SensorKind::GpuTemp, Unit::Celsius, perf.Temperature as f64 / 10.0);
                 }
             }
@@ -211,7 +214,9 @@ fn adapters() -> Vec<D3DKMT_ADAPTERINFO> {
     list[..(request.NumAdapters as usize).min(MAX_ADAPTERS)].to_vec()
 }
 
-fn query_adapter<T>(adapter: u32, kind: i32, data: &mut T) -> bool {
+/// # Safety
+/// `T` precisa ser válido com qualquer padrão de bits (só inteiros): o kernel grava bytes arbitrários nele.
+unsafe fn query_adapter<T>(adapter: u32, kind: i32, data: &mut T) -> bool {
     let mut query = D3DKMT_QUERYADAPTERINFO {
         hAdapter: adapter,
         Type: kind,
@@ -219,14 +224,15 @@ fn query_adapter<T>(adapter: u32, kind: i32, data: &mut T) -> bool {
         PrivateDriverDataSize: mem::size_of::<T>() as u32,
     };
     // SAFETY: `pPrivateDriverData` vem de um `&mut T` exclusivo, com `size_of::<T>()` informado, então
-    // o kernel não escreve fora de `data`; quem chama só passa tipos de inteiros, válidos com qualquer bit.
+    // o kernel não escreve fora de `data`; quem chama garante que `T` aceita qualquer padrão de bits.
     unsafe { D3DKMTQueryAdapterInfo(&mut query) >= 0 }
 }
 
 fn adapter_name(adapter: u32) -> String {
     // SAFETY: `D3DKMT_ADAPTERREGISTRYINFO` é só um conjunto de vetores de `u16`; tudo zero é válido.
     let mut info: D3DKMT_ADAPTERREGISTRYINFO = unsafe { mem::zeroed() };
-    if !query_adapter(adapter, KMTQAITYPE_ADAPTERREGISTRYINFO, &mut info) {
+    // SAFETY: vetores de `u16` aceitam qualquer padrão de bits.
+    if !unsafe { query_adapter(adapter, KMTQAITYPE_ADAPTERREGISTRYINFO, &mut info) } {
         return "GPU".into();
     }
     let length = info.AdapterString.iter().position(|&c| c == 0).unwrap_or(info.AdapterString.len());

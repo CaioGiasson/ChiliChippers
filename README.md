@@ -31,7 +31,7 @@ On the first run, Windows may show the blue "Windows protected your PC" screen. 
 
 ### How to verify the downloaded file
 
-No executable is built on anyone's machine: each version is built by GitHub Actions from the version tag, by the workflow in [.github/workflows/release.yml](.github/workflows/release.yml), and published together with a provenance attestation.
+No published executable is built on a personal computer: each version is built by GitHub Actions from the version tag, by the workflow in [.github/workflows/release.yml](.github/workflows/release.yml), and published together with a provenance attestation.
 
 To check that the file has not been altered, compare the output of this command with the contents of that version's `SHA256SUMS.txt`:
 

@@ -191,8 +191,8 @@ pub(crate) fn stop_sampler() {
 /// Registra o atalho global da espiadinha. `false` quando outro programa já o usa.
 pub(crate) fn register_hotkey(peek: &PeekConfig) -> bool {
     let window = TRAY_WINDOW.load(Ordering::Relaxed) as HWND;
-    // SAFETY: `window` é a janela da bandeja, criada por esta mesma thread (a da interface); sem atalho
-    // registrado a chamada apenas falha, e não há ponteiro nos parâmetros.
+    // SAFETY: só inteiros e o handle nos parâmetros; com janela nula, destruída ou de outra thread, ou sem
+    // atalho registrado, a chamada apenas falha.
     unsafe { UnregisterHotKey(window, PEEK_HOTKEY_ID) };
     if peek.hotkey_key == 0 {
         return true;
@@ -203,8 +203,8 @@ pub(crate) fn register_hotkey(peek: &PeekConfig) -> bool {
             modifiers |= modifier;
         }
     }
-    // SAFETY: mesma janela e mesma thread do `UnregisterHotKey` acima; só inteiros nos parâmetros, e tecla
-    // ou modificador inválido faz a chamada falhar.
+    // SAFETY: mesmo handle do `UnregisterHotKey` acima; só inteiros nos parâmetros, e janela, tecla ou
+    // modificador inválido faz a chamada falhar.
     unsafe { RegisterHotKey(window, PEEK_HOTKEY_ID, modifiers, peek.hotkey_key) != 0 }
 }
 

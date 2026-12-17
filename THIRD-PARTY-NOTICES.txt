@@ -12,10 +12,10 @@ PawnIO module "IntelMSR"
 ------------------------
 
 File embedded:  IntelMSR.bin, unmodified, from PawnIO.Modules release 0.2.12
-Copyright:      its authors, as stated in the source repository below
+Copyright:      Copyright (C) 2025 namazso (full notice in the source file below)
 License:        GNU Lesser General Public License, version 2.1 or later
                 (full text: PawnIO-LGPL-2.1.txt, shipped next to this file,
-                and third_party/pawnio/COPYING in the source repository)
+                and third_party/pawnio/COPYING in the ChiliChippers repository)
 Source code:    https://github.com/namazso/PawnIO.Modules/blob/0.2.12/IntelMSR.p
 Release:        https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
 SHA-256:        30a5a302283de1e080dfee99e686eca91d7e53e911095cb91a320fb961f1ce12

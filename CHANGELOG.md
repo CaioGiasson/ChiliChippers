@@ -4,7 +4,7 @@ Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. 
 
 ## 0.1.0 (17/12/2026)
 
-Primeira versão pública.
+Primeira versão pública. O executável é compilado pelo GitHub Actions e publicado com atestado de origem.
 
 ### Sensores
 
