@@ -69,10 +69,18 @@ The plan, tracked in [issue #5](https://github.com/CaioGiasson/ChiliChippers/iss
 A signature will not make the SmartScreen warning disappear on day one: reputation is built per publisher, over weeks of downloads. What changes immediately is that the publisher gets a name and that the reputation carries over from one version to the next, instead of starting from zero with every new file.
 
 ## Next steps
-- **macOS version**
-- **Linux version**
+What is planned. Each item has a public [issue](https://github.com/CaioGiasson/ChiliChippers/issues), where the progress and the discussion happen:
 
-Part of the groundwork is already done. The history format, the alerts and the configuration do not depend on Windows (`crates/cc-logfmt` and `crates/cc-core`), and sensor reading is isolated in `crates/cc-platform`. What remains is to rewrite, for each system, that sensor reading and the interface (tray, settings window, peek overlay and alert notice), which today calls the Windows API directly, in `crates/chilichippers`.
+- **macOS version** ([#11](https://github.com/CaioGiasson/ChiliChippers/issues/11))
+- **Linux version** ([#12](https://github.com/CaioGiasson/ChiliChippers/issues/12))
+- **Signed executable** ([#5](https://github.com/CaioGiasson/ChiliChippers/issues/5))
+- **Windows 11 tested, with the result recorded** ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6))
+- **CPU temperature on AMD processors** ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7))
+- **Sensors validated on AMD and Intel graphics and on laptops** ([#8](https://github.com/CaioGiasson/ChiliChippers/issues/8))
+- **History chart inside the program** ([#9](https://github.com/CaioGiasson/ChiliChippers/issues/9))
+- **More alert rules** ([#10](https://github.com/CaioGiasson/ChiliChippers/issues/10))
+
+For macOS and Linux, part of the groundwork is already done. The history format, the alerts and the configuration do not depend on Windows (`crates/cc-logfmt` and `crates/cc-core`), and sensor reading is isolated in `crates/cc-platform`. What remains is to rewrite, for each system, that sensor reading and the interface (tray, settings window, peek overlay and alert notice), which today calls the Windows API directly, in `crates/chilichippers`.
 
 ## At a glance
 
@@ -349,13 +357,13 @@ Both files carry a version number of their own, separate from the program's: `sc
 
 ## Known limitations
 
-- **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors. Tested on a Xeon E5-2690 v3.
+- **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7)). Tested on a Xeon E5-2690 v3.
 - **Fan speed** is not measured.
 - **GPU temperature** depends on the card's driver reporting it to Windows (drivers from 2018 onward, Windows 10 version 1803 or newer). If the card does not report it, the sensor simply does not appear.
 - **CPU frequency** does not show turbo: the value stops at the nominal frequency.
 - **The executable has no digital signature**, hence the SmartScreen warning on the first run. The plan is [above](#why-there-is-no-digital-signature-yet-and-the-plan).
-- Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet.
-- The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved).
+- Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6), [#8](https://github.com/CaioGiasson/ChiliChippers/issues/8)). The machines and scenarios that were tested are recorded in [tests/windows/README.md](tests/windows/README.md).
+- The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved; [#10](https://github.com/CaioGiasson/ChiliChippers/issues/10)).
 
 ## License
 

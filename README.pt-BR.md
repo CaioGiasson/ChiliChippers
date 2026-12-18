@@ -69,10 +69,18 @@ O plano, acompanhado na [issue #5](https://github.com/CaioGiasson/ChiliChippers/
 A assinatura não faz o aviso do SmartScreen sumir no primeiro dia: a reputação é construída por fornecedor, ao longo de semanas de downloads. O que muda de imediato é que o fornecedor passa a ter nome e que a reputação passa de uma versão para a seguinte, em vez de começar do zero a cada arquivo novo.
 
 ## Próximos passos
-- **Versão para macOS**
-- **Versão para Linux**
+O que está planejado. Cada item tem uma [issue](https://github.com/CaioGiasson/ChiliChippers/issues) pública, onde ficam o andamento e a discussão:
 
-Parte do caminho já está pronta. O formato do histórico, os alertas e a configuração não dependem do Windows (`crates/cc-logfmt` e `crates/cc-core`), e a leitura dos sensores está isolada em `crates/cc-platform`. O que falta é reescrever, para cada sistema, essa leitura de sensores e a interface (bandeja, janela de configurações, espiadinha e aviso de alerta), que hoje usa a API do Windows direto, em `crates/chilichippers`.
+- **Versão para macOS** ([#11](https://github.com/CaioGiasson/ChiliChippers/issues/11))
+- **Versão para Linux** ([#12](https://github.com/CaioGiasson/ChiliChippers/issues/12))
+- **Executável assinado** ([#5](https://github.com/CaioGiasson/ChiliChippers/issues/5))
+- **Windows 11 testado, com o resultado registrado** ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6))
+- **Temperatura da CPU em processadores AMD** ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7))
+- **Sensores validados em placas AMD e Intel e em notebooks** ([#8](https://github.com/CaioGiasson/ChiliChippers/issues/8))
+- **Gráfico do histórico dentro do programa** ([#9](https://github.com/CaioGiasson/ChiliChippers/issues/9))
+- **Mais regras de alerta** ([#10](https://github.com/CaioGiasson/ChiliChippers/issues/10))
+
+Para macOS e Linux, parte do caminho já está pronta. O formato do histórico, os alertas e a configuração não dependem do Windows (`crates/cc-logfmt` e `crates/cc-core`), e a leitura dos sensores está isolada em `crates/cc-platform`. O que falta é reescrever, para cada sistema, essa leitura de sensores e a interface (bandeja, janela de configurações, espiadinha e aviso de alerta), que hoje usa a API do Windows direto, em `crates/chilichippers`.
 
 ## Em resumo
 
@@ -349,13 +357,13 @@ Os dois arquivos têm um número de versão próprio, separado do número do pro
 
 ## Limitações conhecidas
 
-- **Temperatura da CPU** depende do driver PawnIO e de administrador ([seção acima](#temperatura-da-cpu)), e só lê processadores Intel. Testada em um Xeon E5-2690 v3.
+- **Temperatura da CPU** depende do driver PawnIO e de administrador ([seção acima](#temperatura-da-cpu)), e só lê processadores Intel ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7)). Testada em um Xeon E5-2690 v3.
 - **Rotação de ventoinhas** não é medida.
 - **Temperatura da GPU** depende de o driver da placa informá-la ao Windows (drivers de 2018 em diante, Windows 10 versão 1803 ou mais novo). Se a placa não informa, o sensor simplesmente não aparece.
 - **Frequência da CPU** não mostra turbo: o valor para na frequência nominal.
 - **O executável não tem assinatura digital**, por isso o aviso do SmartScreen na primeira execução. O plano está [acima](#por-que-ainda-não-há-assinatura-digital-e-o-plano).
-- Testado em Windows 10 com placa NVIDIA. Windows 11, placas AMD e Intel, notebooks (bateria) e telas com escala acima de 100% usam os mesmos caminhos de código, mas ainda não foram testados.
-- São 8 linhas de alerta na tela. Mais do que isso, só editando o `chilichippers.toml` (as regras extras são preservadas).
+- Testado em Windows 10 com placa NVIDIA. Windows 11, placas AMD e Intel, notebooks (bateria) e telas com escala acima de 100% usam os mesmos caminhos de código, mas ainda não foram testados ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6), [#8](https://github.com/CaioGiasson/ChiliChippers/issues/8)). As máquinas e os cenários testados ficam registrados em [tests/windows/README.md](tests/windows/README.md).
+- São 8 linhas de alerta na tela. Mais do que isso, só editando o `chilichippers.toml` (as regras extras são preservadas; [#10](https://github.com/CaioGiasson/ChiliChippers/issues/10)).
 
 ## Licença
 
