@@ -95,6 +95,35 @@ fn download_verified(url: &str, sha256: &str, destination: &Path) -> Option<File
     }
     verified
 }
+
+const INSTALLER_FOLDER_PREFIX: &str = "ChiliChippers-setup-";
+const INSTALLER_NAME: &str = "PawnIO_setup.exe";
+
+/// Cria, dentro de `parent`, uma pasta que não existia: `create_dir` falha se o nome já estiver em uso,
+/// então a pasta devolvida nunca é um atalho (junction) deixado ali por outro programa para ser
+/// redirecionado depois da conferência.
+fn private_folder(parent: &Path) -> Option<PathBuf> {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    (0..16).find_map(|attempt| {
+        let name = format!("{INSTALLER_FOLDER_PREFIX}{:x}-{:x}", std::process::id(), stamp + attempt);
+        let folder = parent.join(name);
+        std::fs::create_dir(&folder).ok().map(|()| folder)
+    })
+}
+
+/// Apaga o que instalações anteriores deixaram. Atalhos com o mesmo prefixo são ignorados: seguir um
+/// deles apagaria um arquivo fora da pasta temporária.
+fn remove_old_folders(parent: &Path) {
+    let Ok(entries) = std::fs::read_dir(parent) else { return };
+    for entry in entries.flatten() {
+        let ours = entry.file_name().to_string_lossy().starts_with(INSTALLER_FOLDER_PREFIX);
+        if ours && entry.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) {
+            let _ = std::fs::remove_file(entry.path().join(INSTALLER_NAME));
+            let _ = std::fs::remove_dir(entry.path());
+        }
+    }
+}
+
 /// # Safety
 /// `verb` precisa apontar para uma string UTF-16 terminada em NUL, e `owner` ser nulo ou uma janela viva.
 unsafe fn shell(owner: HWND, verb: PCWSTR, target: &str, arguments: &str) -> bool {
@@ -107,25 +136,32 @@ unsafe fn shell(owner: HWND, verb: PCWSTR, target: &str, arguments: &str) -> boo
 
 /// Baixa o instalador oficial do PawnIO, confere e o abre como administrador.
 ///
-/// O instalador fica em `%TEMP%\ChiliChippers\PawnIO_setup.exe`, pasta que qualquer programa do usuário
-/// pode escrever. Por isso o arquivo é apagado antes de cada download, conferido pelo SHA-256 fixo e
-/// mantido travado desde a conferência até o Windows iniciá-lo: sem a trava, outro programa poderia
-/// trocá-lo entre a conferência e a confirmação de administrador, e ganhar esse privilégio.
-/// O arquivo permanece na pasta depois de usado; nunca é executado de novo sem nova conferência.
+/// O instalador fica em `%TEMP%\ChiliChippers-setup-<aleatório>\PawnIO_setup.exe`. Qualquer programa do
+/// usuário pode escrever em `%TEMP%`, então três coisas impedem que outro arquivo seja executado no
+/// lugar do conferido, entre a conferência e a confirmação de administrador:
+///
+/// - a pasta é criada na hora, com nome novo, e não pode ser um atalho preparado antes;
+/// - o arquivo é conferido pelo SHA-256 fixo e mantido travado até o Windows iniciá-lo;
+/// - o Windows não deixa renomear nem apagar uma pasta com um arquivo aberto dentro dela.
+///
+/// Fora do alcance desta proteção: a trava é solta quando o instalador começa a rodar, e um programa que
+/// já roda como o mesmo usuário tem outros meios de interferir em processos desse usuário.
+/// A pasta permanece até a próxima instalação, que a apaga; o arquivo nunca é executado de novo sem
+/// nova conferência.
 ///
 /// # Safety
 /// `owner` precisa ser nulo ou uma janela viva.
 pub unsafe fn install_pawnio(owner: HWND) -> bool {
-    let folder: PathBuf = std::env::temp_dir().join("ChiliChippers");
-    let installer = folder.join("PawnIO_setup.exe");
-    if std::fs::create_dir_all(&folder).is_err() {
-        return false;
-    }
+    let temp = std::env::temp_dir();
+    remove_old_folders(&temp);
+    let Some(folder) = private_folder(&temp) else { return false };
+    let installer = folder.join(INSTALLER_NAME);
     let Some(_lock) = download_verified(INSTALLER_URL, INSTALLER_SHA256, &installer) else { return false };
     // `ShellExecuteW` só volta depois da confirmação do Windows, com o processo criado ou recusado.
     // SAFETY: o verbo é um literal `w!`, estático e terminado em NUL; `owner` é garantido por quem chama.
     unsafe { shell(owner, w!("runas"), &installer.to_string_lossy(), "") }
 }
+
 /// # Safety
 /// `owner` precisa ser nulo ou uma janela viva.
 pub unsafe fn open_site(owner: HWND) -> bool {
@@ -229,6 +265,36 @@ mod tests {
 
         drop(lock);
         assert!(std::fs::remove_file(&file).is_ok());
+    }
+
+    #[test]
+    fn installer_folder_is_always_a_new_real_folder() {
+        let dir = TempDir::new("private");
+        let (first, second) = (private_folder(&dir.0).unwrap(), private_folder(&dir.0).unwrap());
+        assert_ne!(first, second);
+        for folder in [&first, &second] {
+            assert!(std::fs::symlink_metadata(folder).unwrap().file_type().is_dir());
+            assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0, "a pasta nasce vazia");
+        }
+    }
+
+    #[test]
+    fn cleanup_removes_old_folders_but_never_follows_a_junction() {
+        let dir = TempDir::new("cleanup");
+        let old = private_folder(&dir.0).unwrap();
+        std::fs::write(old.join(INSTALLER_NAME), PAYLOAD).unwrap();
+        // Um atalho com o prefixo da pasta, apontando para outro lugar que tem um arquivo de mesmo nome.
+        let outside = dir.0.join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join(INSTALLER_NAME), PAYLOAD).unwrap();
+        let junction = dir.0.join(format!("{INSTALLER_FOLDER_PREFIX}junction"));
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&junction).arg(&outside).output();
+        assert!(made.is_ok_and(|output| output.status.success()), "mklink /J não exige administrador");
+
+        remove_old_folders(&dir.0);
+        assert!(!old.exists(), "a pasta antiga é apagada");
+        assert!(outside.join(INSTALLER_NAME).exists(), "o arquivo atrás do atalho não é tocado");
+        let _ = std::fs::remove_dir(&junction);
     }
 
     #[test]
