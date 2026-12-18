@@ -62,7 +62,7 @@ Estes cenários não são automatizados porque mexem na sessão de quem está us
 |---|---|---|---|
 | M1 | Reinício real do Explorer | Com o programa na bandeja, abra o Gerenciador de Tarefas, selecione "Windows Explorer" e clique em **Reiniciar**. | O ícone da pimenta volta à bandeja em poucos segundos e o menu do botão direito funciona. |
 | M2 | Iniciar com o Windows | Marque "Iniciar com o Windows", clique em Aplicar, saia da sessão e entre de novo. | O programa sobe direto na bandeja, sem abrir a janela. |
-| M3 | Instalação do PawnIO pelo programa | Marque o sensor, aceite o aviso e escolha **Sim** para baixar o instalador. | O instalador oficial abre depois da confirmação de administrador do Windows. |
+| M3 | Instalação do PawnIO pelo programa | Marque o sensor, aceite o aviso e escolha **Sim** para baixar o instalador. | O instalador oficial abre depois da confirmação de administrador do Windows. Enquanto a confirmação está na tela, `%TEMP%\ChiliChippers\PawnIO_setup.exe` não pode ser apagado nem substituído. |
 | M4 | Confirmação de administrador cancelada | No M3, ou na pergunta de reiniciar como administrador, cancele a confirmação do Windows. | O programa continua aberto, sem o sensor, e a linha de status explica o que falta. |
 | M5 | Suspensão | Com o programa rodando, suspenda o computador por alguns minutos e retome. Exporte o CSV. | Há um evento `gap` no momento da retomada e nenhuma leitura resume o período suspenso. |
 

@@ -2,6 +2,15 @@
 
 Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
+## Ainda não publicado
+
+Mudanças que já estão na `main` e entram na próxima versão.
+
+### Segurança
+
+- O instalador do PawnIO baixado pelo programa fica travado desde a conferência do SHA-256 até o Windows iniciá-lo. Antes, outro programa do mesmo usuário poderia trocar o arquivo nesse intervalo e ser executado como administrador.
+- Um arquivo deixado por uma tentativa anterior é apagado antes de cada download.
+
 ## 0.1.1 (18/12/2026)
 
 Sem mudança de comportamento no programa.
