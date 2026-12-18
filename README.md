@@ -199,7 +199,7 @@ The decisions that keep the program small and reliable:
 - **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on and checks the installer's SHA-256 before opening it.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
 - **Automated checks and releases.** Every change goes through clippy and the tests on GitHub Actions, and every version is built there, with a provenance attestation.
-- **57 automated tests**, plus a script that drives the real executable: form validation, alert firing, the peek overlay by shortcut, export.
+- **Tested at three levels.** 78 automated tests in the code: 77 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 77 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 65 checks, from the first run to a history file that cannot be written.
 
 ### How the code is organized
 
@@ -210,7 +210,8 @@ The decisions that keep the program small and reliable:
 | `crates/cc-platform` | Everything that talks to Windows to read sensors. |
 | `crates/chilichippers` | The program: tray, settings window, alert notice, peek overlay. |
 | `third_party/pawnio` | The PawnIO module embedded in the executable, with its origin, license and SHA-256. |
-| `.github/workflows` | The automated checks (clippy, tests, build) and the publishing of versions. |
+| `tests/windows` | The integration script that drives the real executable, the resource measurement script and the manual test procedures. |
+| `.github/workflows` | The automated checks (clippy, tests, build, integration script) and the publishing of versions. |
 | `docs/refinement` | The product refinement: requirements, technical decisions and delivery plan. |
 | `assets`, `logos` | The icon, the logo and the brand rules. |
 
@@ -276,10 +277,22 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (57 tests, about 10 seconds):
+To run the automated tests (77 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace
+```
+
+One more test checks the download-and-verify path against a real file on GitHub (84 KB). It is skipped by default so that the tests never need the internet:
+
+```powershell
+cargo test -p chilichippers -- --ignored
+```
+
+To drive the executable you have just built through the integration scenarios (about one minute; it works in a temporary folder and does not touch your settings):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\integration.ps1
 ```
 
 ## Versioning

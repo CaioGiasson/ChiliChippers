@@ -199,7 +199,7 @@ As decisões que mantêm o programa pequeno e confiável:
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar e confere o SHA-256 do instalador antes de abri-lo.
 - **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
 - **Verificação e publicação automáticas.** Cada mudança passa por clippy e testes no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
-- **57 testes automatizados**, mais um roteiro que dirige o executável real: validação dos formulários, disparo de alertas, espiadinha por atalho, exportação.
+- **Testado em três níveis.** 78 testes automatizados no código: 77 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 77 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 65 verificações, da primeira execução a um histórico que não pode ser gravado.
 
 ### Como o código está organizado
 
@@ -210,7 +210,8 @@ As decisões que mantêm o programa pequeno e confiável:
 | `crates/cc-platform` | Tudo o que fala com o Windows para ler sensores. |
 | `crates/chilichippers` | O programa: bandeja, janela de configurações, aviso de alerta, espiadinha. |
 | `third_party/pawnio` | O módulo do PawnIO embutido no executável, com origem, licença e SHA-256. |
-| `.github/workflows` | A verificação automática (clippy, testes, build) e a publicação das versões. |
+| `tests/windows` | O roteiro de integração que dirige o executável real, o roteiro de medição de consumo e os procedimentos de teste manual. |
+| `.github/workflows` | A verificação automática (clippy, testes, build, roteiro de integração) e a publicação das versões. |
 | `docs/refinement` | O refinamento do produto: requisitos, decisões técnicas e plano de entrega. |
 | `assets`, `logos` | O ícone, o logo e as regras da marca. |
 
@@ -276,10 +277,22 @@ Se algo der errado:
 - *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
 - *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
 
-Para rodar os testes automatizados (57 testes, cerca de 10 segundos):
+Para rodar os testes automatizados (77 testes, cerca de 20 segundos depois da compilação):
 
 ```powershell
 cargo test --workspace
+```
+
+Um teste a mais confere o caminho de baixar e conferir contra um arquivo real no GitHub (84 KB). Ele é pulado por padrão, para os testes nunca dependerem de internet:
+
+```powershell
+cargo test -p chilichippers -- --ignored
+```
+
+Para dirigir o executável que você acabou de compilar pelos cenários de integração (cerca de um minuto; trabalha em uma pasta temporária e não toca nas suas configurações):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\integration.ps1
 ```
 
 ## Versionamento
