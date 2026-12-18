@@ -153,7 +153,8 @@ pub(crate) fn start_sampler() {
         // Leituras novas só interessam à interface com a espiadinha aberta; acordá-la à toa custa CPU.
         let wake = !matches!(notice, Notice::Live(_)) || overlay::peek_visible();
         let (message, wparam) = match notice {
-            Notice::Status(Status::LogUnavailable) => (WM_STATUS, STATUS_LOG_UNAVAILABLE),
+            Notice::Status(Status::LogUnavailable | Status::LogWriteFailed) => (WM_STATUS, STATUS_LOG_UNAVAILABLE),
+            Notice::Status(Status::LogRecovered) => (WM_STATUS, STATUS_OK),
             Notice::Status(Status::ConfigInvalid) => (WM_STATUS, STATUS_CONFIG_INVALID),
             Notice::Live(samples) => {
                 if let Ok(mut live) = LIVE.lock() {
@@ -386,7 +387,13 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 0
             }
             WM_STATUS => {
-                STATUS.store(wparam as u32, Ordering::Relaxed);
+                let status = wparam as u32;
+                if status == STATUS_OK {
+                    // A gravação voltou: desfaz só o aviso de falha do log, não o de configuração inválida.
+                    let _ = STATUS.compare_exchange(STATUS_LOG_UNAVAILABLE, STATUS_OK, Ordering::Relaxed, Ordering::Relaxed);
+                } else {
+                    STATUS.store(status, Ordering::Relaxed);
+                }
                 refresh_tooltip();
                 0
             }

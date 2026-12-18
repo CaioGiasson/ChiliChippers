@@ -170,7 +170,21 @@ On the **General** tab you can switch to a folder of your own or to portable mod
 .\chilichippers.exe --export-csv history.csv
 ```
 
-It works whether the program is running or not.
+It works whether the program is running or not. The exit code is 0 when the file was written and 1 when the history could not be read or the destination could not be created.
+
+### When the history cannot be written
+
+The history is the reason the program exists, so a write failure never stops the measuring, and it is never silent. While something is wrong, the tooltip of the tray icon (hover the mouse over the chili pepper) reads **"ChiliChippers: cannot write the history log"** instead of the slogan.
+
+| Situation | What happens | What is lost | When it recovers |
+|---|---|---|---|
+| The file cannot be opened or created at startup (held by another program, no permission, folder missing) | The program runs without a history. Alerts and the peek overlay keep working. | Everything measured while it lasts. The existing file is not touched. | The next time the program starts, or when you click **Apply**. |
+| The file exists but is not a readable history (damaged header, or made by an incompatible version) | It is kept under the name `history.bad-<number>` and a new, empty history is created. | Nothing is deleted: the old file stays in the folder. | Immediately. |
+| A write fails while running (a removed USB drive in portable mode, for example) | That save is skipped and the tray tooltip shows the warning. | The values of that save only. | By itself: every following save tries again, and the tooltip goes back to normal when one succeeds. |
+| The disk is full | Nothing: the file is created at its full size up front and never grows. A full disk only prevents creating the file (the first row) or resizing it, and then **Apply** answers "Could not save". | Nothing that was already recorded. | After freeing space, click **Apply** again. |
+| Power loss or a forced shutdown | Saved values are handed to Windows right away and forced to the disk every 5 minutes (`flush_interval_s` in `chilichippers.toml`). | Up to those last minutes, plus at most one half-written record, which is discarded on reading. | On the next start. |
+
+To investigate afterwards, export the CSV and look at the `event` rows: every run begins with `start` and ends with `clean_stop`, so a `start` that does not follow a `clean_stop` marks a run that was cut short, and `gap` marks a period when the computer was suspended.
 
 ## Under the hood
 

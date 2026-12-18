@@ -6,6 +6,10 @@ Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. 
 
 Mudanças que já estão na `main` e entram na próxima versão.
 
+### Histórico
+
+- Uma gravação que falha com o programa rodando passa a aparecer na dica do ícone da bandeja, que volta ao normal quando a gravação seguinte dá certo. Antes, só a falha ao abrir o arquivo era avisada.
+
 ### Segurança
 
 - O instalador do PawnIO baixado pelo programa fica travado desde a conferência do SHA-256 até o Windows iniciá-lo. Antes, outro programa do mesmo usuário poderia trocar o arquivo nesse intervalo e ser executado como administrador.

@@ -170,7 +170,21 @@ Na aba **Geral** você pode trocar para uma pasta sua ou para o modo portátil, 
 .\chilichippers.exe --export-csv historico.csv
 ```
 
-Funciona com o programa rodando ou não.
+Funciona com o programa rodando ou não. O código de saída é 0 quando o arquivo foi escrito e 1 quando o histórico não pôde ser lido ou o destino não pôde ser criado.
+
+### Quando o histórico não pode ser gravado
+
+O histórico é a razão de o programa existir, então uma falha de gravação nunca interrompe a medição e nunca passa em silêncio. Enquanto houver algo errado, a dica do ícone na bandeja (pare o mouse sobre a pimenta) mostra **"ChiliChippers: não foi possível gravar o histórico"** no lugar do slogan.
+
+| Situação | O que acontece | O que se perde | Quando volta |
+|---|---|---|---|
+| O arquivo não abre nem pode ser criado ao iniciar (preso por outro programa, sem permissão, pasta inexistente) | O programa roda sem histórico. Alertas e espiadinha continuam funcionando. | Tudo o que for medido enquanto durar. O arquivo existente não é tocado. | Na próxima vez que o programa iniciar, ou quando você clicar em **Aplicar**. |
+| O arquivo existe mas não é um histórico legível (cabeçalho danificado, ou criado por uma versão incompatível) | Ele é guardado com o nome `history.bad-<número>` e um histórico novo, vazio, é criado. | Nada é apagado: o arquivo antigo continua na pasta. | Na hora. |
+| Uma gravação falha com o programa rodando (pendrive removido no modo portátil, por exemplo) | Aquela gravação é pulada e a dica da bandeja mostra o aviso. | Só os valores daquela gravação. | Sozinho: cada gravação seguinte tenta de novo, e a dica volta ao normal quando uma dá certo. |
+| O disco está cheio | Nada: o arquivo é criado já no tamanho total e nunca cresce. Disco cheio só impede criar o arquivo (a primeira linha) ou redimensioná-lo, e aí o **Aplicar** responde "Não foi possível salvar". | Nada do que já estava gravado. | Depois de liberar espaço, clique em **Aplicar** de novo. |
+| Queda de energia ou desligamento forçado | Os valores gravados são entregues ao Windows na hora e forçados para o disco a cada 5 minutos (`flush_interval_s` no `chilichippers.toml`). | Até esses últimos minutos, mais no máximo um registro escrito pela metade, descartado na leitura. | Na próxima inicialização. |
+
+Para investigar depois, exporte o CSV e olhe as linhas `event`: toda execução começa com `start` e termina com `clean_stop`, então um `start` que não vem depois de um `clean_stop` marca uma execução interrompida, e `gap` marca um período em que o computador ficou suspenso.
 
 ## Por dentro
 

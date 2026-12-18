@@ -18,6 +18,10 @@ pub enum Control {
 pub enum Status {
     /// Não foi possível criar ou abrir o log; nada está sendo gravado.
     LogUnavailable,
+    /// Uma gravação no log falhou; as leituras daquele lote foram perdidas.
+    LogWriteFailed,
+    /// A gravação voltou a funcionar depois de `LogWriteFailed`.
+    LogRecovered,
     /// O arquivo de configuração é inválido; rodando com os padrões.
     ConfigInvalid,
 }
@@ -35,6 +39,23 @@ const GAP_SLACK_S: u64 = 5;
 /// Diferença entre relógio de parede e monotônico que conta como salto de relógio.
 const CLOCK_JUMP_S: i64 = 2;
 const IDLE_WAIT: Duration = Duration::from_secs(3600);
+
+/// Conta à interface quando a gravação passa a falhar e quando volta, uma vez por mudança.
+#[derive(Default)]
+struct WriteHealth {
+    failing: bool,
+}
+
+impl WriteHealth {
+    /// `outcome`: `None` quando nada foi gravado, senão se a gravação deu certo.
+    fn note(&mut self, outcome: Option<bool>, report: &impl Fn(Notice)) {
+        let Some(ok) = outcome else { return };
+        if ok == self.failing {
+            self.failing = !ok;
+            report(Notice::Status(if ok { Status::LogRecovered } else { Status::LogWriteFailed }));
+        }
+    }
+}
 
 pub struct Sampler {
     control: Sender<Control>,
@@ -78,8 +99,9 @@ fn run(inbox: Receiver<Control>, report: impl Fn(Notice)) {
     let mut last_flush = start;
     let mut previous: Option<(u64, u64)> = None;
     let mut expected_s = 0u64;
+    let mut health = WriteHealth::default();
 
-    write_event(&mut log, event::START);
+    health.note(write_event(&mut log, event::START), &report);
     sync(&mut log);
 
     loop {
@@ -92,22 +114,22 @@ fn run(inbox: Receiver<Control>, report: impl Fn(Notice)) {
                 // Suspensão: o intervalo em curso não mistura leituras de antes e depois.
                 engine.reset();
                 alerts.reset_streaks();
-                write_event(&mut log, event::GAP);
+                health.note(write_event(&mut log, event::GAP), &report);
             } else if (wall_delta - mono_delta as i64).abs() > CLOCK_JUMP_S {
-                write_event(&mut log, event::CLOCK_JUMP);
+                health.note(write_event(&mut log, event::CLOCK_JUMP), &report);
             }
         }
         previous = Some((mono_s, wall_s));
 
         let items = engine.tick(mono_s);
-        write_items(&mut log, &items, wall_s);
+        health.note(write_items(&mut log, &items, wall_s), &report);
         let seen = engine.seen();
         if !seen.is_empty() {
             for sample in seen {
                 alerts.observe(sample, &mut alert_events);
             }
             for alert in alert_events.drain(..) {
-                write_alert(&mut log, &alert, wall_s);
+                health.note(write_alert(&mut log, &alert, wall_s), &report);
                 report(Notice::Alert(alert));
             }
             report(Notice::Live(seen.to_vec()));
@@ -133,8 +155,8 @@ fn run(inbox: Receiver<Control>, report: impl Fn(Notice)) {
         }
     }
 
-    write_items(&mut log, &engine.flush_partial(), unix_now());
-    write_event(&mut log, event::CLEAN_STOP);
+    let _ = write_items(&mut log, &engine.flush_partial(), unix_now());
+    let _ = write_event(&mut log, event::CLEAN_STOP);
     sync(&mut log);
 }
 
@@ -167,9 +189,13 @@ fn open_log(path: &Path, max_bytes: u64) -> Option<LogFile> {
     LogFile::create(path, max_bytes, DEFAULT_CATALOG_CAPACITY, unix_now()).ok()
 }
 
-/// Falha de escrita (disco cheio, por exemplo) não derruba a coleta: o lote é perdido.
-fn write_items(log: &mut Option<LogFile>, items: &[LogItem], wall_s: u64) {
-    let Some(log) = log else { return };
+/// Falha de escrita (unidade removida, por exemplo) não derruba a coleta: o lote é perdido e o
+/// seguinte tenta de novo. Devolve `None` quando não havia o que gravar, senão se tudo foi gravado.
+fn write_items(log: &mut Option<LogFile>, items: &[LogItem], wall_s: u64) -> Option<bool> {
+    let log = log.as_mut()?;
+    if items.is_empty() {
+        return None;
+    }
     let ts = wall_s as u32;
     let records: Vec<(u32, u16, f32)> = items
         .iter()
@@ -185,15 +211,13 @@ fn write_items(log: &mut Option<LogFile>, items: &[LogItem], wall_s: u64) {
             log.register_channel(spec, ts).ok().map(|id| (ts, id, item.value))
         })
         .collect();
-    if !records.is_empty() {
-        let _ = log.append(&records);
-    }
+    Some(log.append(&records).is_ok() && records.len() == items.len())
 }
 
 /// Alerta vira registro num canal próprio: o tipo do sensor com o bit de alerta,
 /// "disparou" ou "desfez" no lugar do método, e o valor lido naquele momento.
-fn write_alert(log: &mut Option<LogFile>, alert: &AlertEvent, wall_s: u64) {
-    let Some(log) = log else { return };
+fn write_alert(log: &mut Option<LogFile>, alert: &AlertEvent, wall_s: u64) -> Option<bool> {
+    let log = log.as_mut()?;
     // O limite entra na identidade do canal: mudar o limite gera um canal novo,
     // e o rótulo de um canal antigo continua dizendo a verdade.
     let mut instance_key = alert.instance;
@@ -213,19 +237,51 @@ fn write_alert(log: &mut Option<LogFile>, alert: &AlertEvent, wall_s: u64) {
         label: format!("{} {sign} {}", alert.label, alert.trigger),
     };
     let ts = wall_s as u32;
-    if let Ok(id) = log.register_channel(spec, ts) {
-        let _ = log.append(&[(ts, id, alert.value)]);
-    }
+    Some(log.register_channel(spec, ts).is_ok_and(|id| log.append(&[(ts, id, alert.value)]).is_ok()))
 }
 
-fn write_event(log: &mut Option<LogFile>, code: f32) {
-    if let Some(log) = log {
-        let _ = log.append(&[(unix_now() as u32, EVENT_CHANNEL, code)]);
-    }
+fn write_event(log: &mut Option<LogFile>, code: f32) -> Option<bool> {
+    let log = log.as_mut()?;
+    Some(log.append(&[(unix_now() as u32, EVENT_CHANNEL, code)]).is_ok())
 }
 
 fn sync(log: &mut Option<LogFile>) {
     if let Some(log) = log {
         let _ = log.sync();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn write_failure_is_reported_once_per_change() {
+        let seen = RefCell::new(Vec::new());
+        let report = |notice: Notice| {
+            if let Notice::Status(status) = notice {
+                seen.borrow_mut().push(status);
+            }
+        };
+        let mut health = WriteHealth::default();
+        for outcome in [Some(true), None, Some(false), Some(false), None, Some(true), Some(true), Some(false)] {
+            health.note(outcome, &report);
+        }
+        assert_eq!(*seen.borrow(), [Status::LogWriteFailed, Status::LogRecovered, Status::LogWriteFailed]);
+    }
+
+    #[test]
+    fn nothing_to_write_is_not_an_outcome() {
+        let mut none = None;
+        assert_eq!(write_items(&mut none, &[], 0), None);
+        assert_eq!(write_event(&mut none, event::START), None);
+
+        let path = std::env::temp_dir().join(format!("chilichippers-test-{}-sampler.cclog", std::process::id()));
+        let mut log = LogFile::create(&path, 1024 * 1024, DEFAULT_CATALOG_CAPACITY, 0).ok();
+        assert_eq!(write_items(&mut log, &[], 0), None);
+        assert_eq!(write_event(&mut log, event::START), Some(true));
+        drop(log);
+        let _ = std::fs::remove_file(&path);
     }
 }
