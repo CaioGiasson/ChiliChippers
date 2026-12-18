@@ -78,6 +78,8 @@ try {
         New-Item -ItemType Directory -Force $data | Out-Null
         [IO.File]::WriteAllText((Join-Path $data 'chilichippers.toml'), $profiles[$name])
         $env:APPDATA = Join-Path $sandbox 'roaming'
+        # Sem isto, a cópia medida regravaria o início com o Windows do usuário apontando para si.
+        $env:CHILICHIPPERS_NO_AUTOSTART = '1'
 
         # --tray: sem a janela de configuração, como no dia a dia.
         $app = Start-Process $Exe -ArgumentList '--tray' -PassThru
@@ -108,6 +110,7 @@ try {
 }
 finally {
     $env:APPDATA = $realAppData
+    Remove-Item Env:\CHILICHIPPERS_NO_AUTOSTART -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $sandbox -ErrorAction SilentlyContinue
 }
 

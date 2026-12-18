@@ -19,7 +19,8 @@ O roteiro leva cerca de um minuto, imprime uma linha por verificação e termina
 O que o roteiro **não** faz:
 
 - Não lê nem altera `%APPDATA%\ChiliChippers`: o programa é iniciado com `%APPDATA%` apontando para uma pasta descartável em `%TEMP%`, apagada no fim.
-- Não altera o registro nem cria tarefa agendada: a opção de iniciar com o Windows nunca é marcada.
+- Não altera o registro nem a tarefa agendada: os roteiros definem `CHILICHIPPERS_NO_AUTOSTART`, que impede o programa de ler ou alterar o início com o Windows (sem ela, uma cópia de teste corrigiria o valor em `Run` para apontar para si mesma). No fim, o roteiro confere que o valor em `Run` e a tarefa `ChiliChippers` ficaram como estavam.
+- A pasta de `-Sandbox` não pode existir antes: ela é apagada inteira no fim.
 - Não acessa a rede e não pede administrador: a temperatura da CPU nunca é ligada.
 - Não fecha um ChiliChippers que já esteja aberto. O programa aceita uma instância por sessão, então o roteiro para com um aviso e pede que você saia pelo menu da bandeja.
 
@@ -44,9 +45,9 @@ O roteiro copia o executável para a pasta de teste, inicia-o e opera a interfac
 | 9 | Barra de tarefas recriada (simulado) | Ao receber `TaskbarCreated`, o programa continua vivo e responde ao atalho. |
 | 10 | Encerramento limpo | Sair devolve 0 e o último registro do histórico é `clean_stop`. |
 | 11 | Reinício | Com `--tray` não abre janela; sem argumento abre, com a configuração salva. |
-| 12 | Falha de gravação | Com o histórico preso por outro processo, o programa sobe, os alertas funcionam, a exportação devolve 1, o arquivo fica intacto e a gravação volta na execução seguinte. |
+| 12 | Histórico inacessível ao iniciar | Com o histórico preso por outro processo, o programa sobe, os alertas funcionam, a exportação devolve 1, o arquivo fica intacto e a gravação volta na execução seguinte. A falha de gravação com o programa já rodando (unidade removida) não é provocada pelo roteiro: é coberta pelos testes de `sampler.rs` e `main.rs`. |
 | 13 | Configuração inválida | O programa sobe com os padrões e não sobrescreve o arquivo. |
-| 14 | Histórico ilegível | O arquivo danificado é guardado como `history.bad-<data>` e um novo é criado. |
+| 14 | Histórico ilegível | O arquivo danificado é guardado como `history.bad-<número>` e um novo é criado. |
 | 15 | Temperatura da CPU, aviso recusado | Ligar o sensor mostra o aviso do driver; responder Não deixa a configuração como estava. |
 | 16 | Sair com uma confirmação aberta | Com o aviso na tela, Sair pela bandeja encerra com código 0 e nada é gravado. |
 
@@ -62,7 +63,7 @@ Estes cenários não são automatizados porque mexem na sessão de quem está us
 |---|---|---|---|
 | M1 | Reinício real do Explorer | Com o programa na bandeja, abra o Gerenciador de Tarefas, selecione "Windows Explorer" e clique em **Reiniciar**. | O ícone da pimenta volta à bandeja em poucos segundos e o menu do botão direito funciona. |
 | M2 | Iniciar com o Windows | Marque "Iniciar com o Windows", clique em Aplicar, saia da sessão e entre de novo. | O programa sobe direto na bandeja, sem abrir a janela. |
-| M3 | Instalação do PawnIO pelo programa | Marque o sensor, aceite o aviso e escolha **Sim** para baixar o instalador. | O instalador oficial abre depois da confirmação de administrador do Windows. Enquanto a confirmação está na tela, `%TEMP%\ChiliChippers\PawnIO_setup.exe` não pode ser apagado nem substituído. |
+| M3 | Instalação do PawnIO pelo programa | Marque o sensor, aceite o aviso e escolha **Sim** para baixar o instalador. | O instalador oficial abre depois da confirmação de administrador do Windows. Enquanto a confirmação está na tela, `%TEMP%\ChiliChippers-setup-<aleatório>\PawnIO_setup.exe` não pode ser apagado nem substituído. |
 | M4 | Confirmação de administrador cancelada | No M3, ou na pergunta de reiniciar como administrador, cancele a confirmação do Windows. | O programa continua aberto, sem o sensor, e a linha de status explica o que falta. |
 | M5 | Suspensão | Com o programa rodando, suspenda o computador por alguns minutos e retome. Exporte o CSV. | Há um evento `gap` no momento da retomada e nenhuma leitura resume o período suspenso. |
 
@@ -84,6 +85,6 @@ Por padrão são 15 segundos de aquecimento e 60 de medição por perfil; `-Seco
 
 | Data | Máquina | Executável | Automatizados | Manuais |
 |---|---|---|---|---|
-| 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.1 | 65 de 65 verificações | Nenhum executado nesta rodada. |
+| 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.1 | 66 de 66 verificações | Nenhum executado nesta rodada. |
 
 Ao rodar em outra máquina (Windows 11, placa AMD ou Intel, notebook), acrescente uma linha aqui: é assim que a lista de "testado em" do README deixa de depender de uma máquina só.

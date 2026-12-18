@@ -6,13 +6,15 @@ Testes de integração: dirige o chilichippers.exe real numa pasta temporária.
 Inicia o executável com %APPDATA% apontando para uma pasta descartável, opera a
 janela de configuração por mensagens do Windows e confere arquivos, janelas e
 códigos de saída. Não toca na configuração real do usuário, no registro nem na
-rede. Procedimento, cenários e limites em tests/windows/README.md.
+rede: o programa roda com CHILICHIPPERS_NO_AUTOSTART, que o impede de ler ou
+alterar o início com o Windows, e o roteiro confere no fim que nada mudou. Procedimento, cenários e limites em tests/windows/README.md.
 
 .PARAMETER Exe
 Executável a testar. Padrão: target\release\chilichippers.exe do repositório.
 
 .PARAMETER Sandbox
-Pasta descartável. É apagada antes e depois, a menos de -KeepSandbox.
+Pasta descartável, que não pode existir antes: o roteiro a cria e a apaga no
+fim, a menos de -KeepSandbox.
 
 .EXAMPLE
 cargo build --release
@@ -195,12 +197,22 @@ function Export-History([string]$Destination) {
 
 function Get-Sha256([string]$Path) { (Get-FileHash $Path -Algorithm SHA256).Hash }
 
+# O início com o Windows deste usuário: o valor em Run e a tarefa agendada, só para comparar.
+function Get-AutostartState {
+    $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).ChiliChippers
+    $task = (& cmd.exe /c 'schtasks.exe /Query /TN ChiliChippers /XML 2>nul') -join "`n"
+    "$run|$task"
+}
+
 if (-not (Test-Path $Exe)) { throw "Executável não encontrado: $Exe. Rode 'cargo build --release' antes." }
 if (Get-Process chilichippers -ErrorAction SilentlyContinue) {
     throw 'Há um ChiliChippers em execução. O programa aceita uma instância por sessão: feche-o pelo menu Sair e rode de novo.'
 }
 
-Remove-Item -Recurse -Force $Sandbox -ErrorAction SilentlyContinue
+# A pasta é apagada inteira no fim: só serve uma que este roteiro tenha criado.
+if (Test-Path $Sandbox) { throw "A pasta $Sandbox já existe. Escolha um caminho novo para -Sandbox." }
+$autostartBefore = Get-AutostartState
+$env:CHILICHIPPERS_NO_AUTOSTART = '1'
 $appDir = Join-Path $Sandbox 'app'
 $roaming = Join-Path $Sandbox 'roaming'
 $custom = Join-Path $Sandbox 'pasta escolhida'
@@ -409,6 +421,9 @@ finally {
         if ($null -eq (Stop-App)) { Stop-Process -Id $script:app.Id -Force }
     }
     $env:APPDATA = $realAppData
+    Remove-Item Env:\CHILICHIPPERS_NO_AUTOSTART -ErrorAction SilentlyContinue
+    Write-Host "`nInício com o Windows"
+    Assert-That 'o valor em Run e a tarefa agendada do usuário ficaram como estavam' ((Get-AutostartState) -eq $autostartBefore)
     if (-not $KeepSandbox) { Remove-Item -Recurse -Force $Sandbox -ErrorAction SilentlyContinue }
 }
 
