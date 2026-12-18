@@ -2,6 +2,14 @@
 
 Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
+## 0.1.1 (18/12/2026)
+
+Sem mudança de comportamento no programa.
+
+- O código-fonte do módulo do PawnIO embutido (`IntelMSR.p`) passa a acompanhar o repositório e cada versão publicada.
+- Avisos de terceiros com o aviso de copyright do módulo.
+- Uma função interna de leitura da GPU passa a declarar a exigência que faz a quem a chama.
+
 ## 0.1.0 (17/12/2026)
 
 Primeira versão pública. O executável é compilado pelo GitHub Actions e publicado com atestado de origem.
