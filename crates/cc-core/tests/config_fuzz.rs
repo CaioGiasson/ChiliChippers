@@ -136,7 +136,8 @@ fn out_of_range_values_never_panic() {
             field(&mut text, &mut rng, "trigger", DECIMALS);
             field(&mut text, &mut rng, "clear", DECIMALS);
             field(&mut text, &mut rng, "sustain", INTEGERS);
-        }        if let Ok(config) = Config::from_toml(&text) {
+        }
+        if let Ok(config) = Config::from_toml(&text) {
             accepted += 1;
             exercise(config, &text);
         }

@@ -219,7 +219,7 @@ O histórico é a razão de o programa existir, então uma falha de gravação n
 | O disco está cheio | Nada: o arquivo é criado já no tamanho total e nunca cresce. Disco cheio só impede criar o arquivo (a primeira linha) ou redimensioná-lo, e aí o **Aplicar** responde "Não foi possível salvar". | Nada do que já estava gravado. | Depois de liberar espaço, clique em **Aplicar** de novo. |
 | Queda de energia ou desligamento forçado | Os valores gravados são entregues ao Windows na hora e forçados para o disco a cada 5 minutos (`flush_interval_s` no `chilichippers.toml`). | Até esses últimos minutos, mais no máximo um registro escrito pela metade, descartado na leitura. | Na próxima inicialização. |
 
-Para investigar depois, exporte o CSV e olhe as linhas `event`: toda execução começa com `start` e termina com `clean_stop`, então um `start` que não vem depois de um `clean_stop` marca uma execução interrompida, e `gap` marca um período em que o computador ficou suspenso.
+Para investigar depois, exporte o CSV e olhe as linhas `event`: toda execução começa com `start` e termina com `clean_stop`, então um `start` que não vem depois de um `clean_stop` marca uma execução interrompida, e `gap` marca um trecho sem leituras: o computador ficou suspenso, ou o relógio foi adiantado em mais de 5 segundos, o que o programa não consegue distinguir de uma suspensão.
 
 ## Decisões técnicas
 
@@ -231,11 +231,11 @@ As escolhas que deram forma ao programa, cada uma com o motivo e, quando existe,
 - **Custo medido, não estimado.** Cada sensor teve o consumo medido isoladamente no executável final. Duas otimizações saíram daí: a GPU só consulta os motores que já trabalharam, e a rede consulta só as interfaces físicas em vez de varrer a tabela inteira (de 1,7 ms para 0,08 ms por leitura).
 - **Alertas com histerese e sustentação.** Um valor para disparar, outro para dispensar e um número mínimo de leituras seguidas, para um pico isolado ou um valor oscilando no limite não virarem uma fila de avisos.
 - **Um núcleo que não conhece o sistema operacional.** O formato do arquivo (`cc-logfmt`) e o resumo das leituras, os alertas e a configuração (`cc-core`) não sabem que o Windows existe. Tudo o que lê sensores está em um único crate, que seria trocado para Linux ou macOS. É também o que deixa a maior parte dos testes automatizados exercitar só a lógica, sem janela e sem sensor.
-- **Leituras agendadas por um relógio monotônico.** A próxima leitura é agendada por um relógio que nunca anda para trás; o relógio de parede só carimba o que é gravado. Mudança de horário de verão, de fuso ou um acerto de relógio não pulam nem repetem leitura. Comparar os dois relógios a cada despertar é também como o programa percebe que o computador ficou suspenso (ele registra um `gap` e não faz média de leituras de antes e depois) ou que o relógio foi alterado (`clock_jump`).
-- **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar, confere o SHA-256 do instalador e mantém o arquivo travado desde a conferência até o Windows iniciá-lo, para nada poder trocá-lo no meio do caminho.
+- **Leituras agendadas por um relógio monotônico.** A próxima leitura é agendada por um relógio que nunca anda para trás; o relógio de parede só carimba o que é gravado. Mudança de horário de verão, de fuso ou um acerto de relógio não pulam nem repetem leitura. Comparar os dois relógios a cada despertar é também como o programa percebe que o computador ficou suspenso (ele registra um `gap` e não faz média de leituras de antes e depois) ou que o relógio foi alterado: um ajuste pequeno, ou qualquer ajuste para trás, é registrado como `clock_jump`; um avanço de mais de 5 segundos é igual a uma suspensão e é registrado como `gap`.
+- **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar, baixa o instalador para uma pasta criada para aquele download, confere o SHA-256 e mantém o arquivo travado desde a conferência até o Windows iniciá-lo, para outro programa não poder trocá-lo no meio do caminho.
 - **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
 - **Verificação e publicação automáticas.** Cada mudança passa por clippy, pelos testes e pelo roteiro de integração no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
-- **Testado em três níveis.** 78 testes automatizados no código: 77 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 77 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 65 verificações, da primeira execução a um histórico que não pode ser gravado.
+- **Testado em três níveis.** 81 testes automatizados no código: 80 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 80 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
 
 ### Como o código está organizado
 
@@ -266,7 +266,7 @@ Medido em 18/12/2026 pelo [tests/windows/benchmark.ps1](tests/windows/benchmark.
 
 O número de CPU é o tempo de processador que o processo usou dividido pela duração, então é uma fração de um núcleo, não da máquina inteira. O conjunto de trabalho é o que o processo ocupa na RAM, incluindo bibliotecas do Windows que ele divide com outros programas; a memória privada é o que pertence só a este processo.
 
-Para repetir a medição na sua máquina (o roteiro imprime o processador e a versão do Windows junto dos números, e nunca toca nas suas configurações):
+Para repetir a medição na sua máquina (o roteiro imprime o processador e a versão do Windows junto dos números, e nunca toca nas suas configurações nem no início com o Windows):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
@@ -313,7 +313,7 @@ Se algo der errado:
 - *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
 - *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
 
-Para rodar os testes automatizados (77 testes, cerca de 20 segundos depois da compilação):
+Para rodar os testes automatizados (80 testes, cerca de 20 segundos depois da compilação):
 
 ```powershell
 cargo test --workspace
@@ -325,7 +325,7 @@ Um teste a mais confere o caminho de baixar e conferir contra um arquivo real no
 cargo test -p chilichippers -- --ignored
 ```
 
-Para dirigir o executável que você acabou de compilar pelos cenários de integração (cerca de um minuto; trabalha em uma pasta temporária e não toca nas suas configurações):
+Para dirigir o executável que você acabou de compilar pelos cenários de integração (cerca de um minuto; trabalha em uma pasta temporária e não toca nas suas configurações nem no início com o Windows):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\windows\integration.ps1
@@ -351,7 +351,7 @@ Os dois arquivos têm um número de versão próprio, separado do número do pro
 
 - **Opção nova não muda o esquema.** Ela chega como chave opcional, com valor padrão. Um arquivo escrito por uma versão mais antiga funciona em uma mais nova (chave ausente recebe o padrão), e um arquivo escrito por uma versão mais nova funciona em uma mais antiga (chave desconhecida é ignorada). Uma ressalva: o **Aplicar** reescreve o arquivo com as chaves que aquela versão conhece, então voltar para uma versão antiga e clicar em **Aplicar** descarta as opções mais novas.
 - **Mudança que remove uma chave ou altera o significado dela sobe o `schema_version`**, e com ele a versão MAIOR do programa. A versão que faz a mudança converte o arquivo na primeira execução e guarda o original ao lado, como `chilichippers.toml.v<número antigo>`.
-- **Um programa mais antigo que encontra um `schema_version` mais novo não tenta adivinhar.** Ele roda com os padrões, avisa na dica da bandeja e não mexe no arquivo, exatamente como faz com um arquivo que não consegue ler. O arquivo só é substituído se você clicar em **Aplicar**.
+- **Um programa mais antigo que encontra um `schema_version` mais novo não tenta adivinhar.** Ele roda com os padrões, avisa na dica da bandeja e não mexe no arquivo, exatamente como faz com um arquivo que não consegue ler. O arquivo só é substituído se você clicar em **Aplicar**, e nesse caso o arquivo mais novo é antes guardado ao lado como `chilichippers.toml.v<número>`.
 
 **Histórico (`history.cclog`)**
 

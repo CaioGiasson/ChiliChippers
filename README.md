@@ -219,7 +219,7 @@ The history is the reason the program exists, so a write failure never stops the
 | The disk is full | Nothing: the file is created at its full size up front and never grows. A full disk only prevents creating the file (the first row) or resizing it, and then **Apply** answers "Could not save". | Nothing that was already recorded. | After freeing space, click **Apply** again. |
 | Power loss or a forced shutdown | Saved values are handed to Windows right away and forced to the disk every 5 minutes (`flush_interval_s` in `chilichippers.toml`). | Up to those last minutes, plus at most one half-written record, which is discarded on reading. | On the next start. |
 
-To investigate afterwards, export the CSV and look at the `event` rows: every run begins with `start` and ends with `clean_stop`, so a `start` that does not follow a `clean_stop` marks a run that was cut short, and `gap` marks a period when the computer was suspended.
+To investigate afterwards, export the CSV and look at the `event` rows: every run begins with `start` and ends with `clean_stop`, so a `start` that does not follow a `clean_stop` marks a run that was cut short, and `gap` marks a stretch with no readings: the computer was suspended, or the clock was moved forward by more than 5 seconds, which the program cannot tell apart from a suspension.
 
 ## Technical decisions
 
@@ -231,11 +231,11 @@ The choices that shaped the program, each with its reason and, where there is on
 - **Cost measured, not estimated.** Each sensor had its cost measured in isolation in the final executable. Two optimizations came out of that: the GPU only queries the engines that have already done work, and the network only queries the physical interfaces instead of scanning the whole table (from 1.7 ms to 0.08 ms per reading).
 - **Alerts with hysteresis and a sustain count.** One value to trigger, another to clear and a minimum number of readings in a row, so that a single spike or a value hovering at the limit does not turn into a queue of notices.
 - **A core that does not know the operating system.** The file format (`cc-logfmt`) and the summarizing of readings, the alerts and the configuration (`cc-core`) do not know Windows exists. Everything that reads sensors is in a single crate, which would be swapped out for Linux or macOS. It is also what lets most of the automated tests exercise the logic alone, with no window and no sensor.
-- **Readings scheduled on a monotonic clock.** The next reading is scheduled on a clock that never goes backwards; the wall clock is only used to stamp what gets saved. A daylight-saving change, a time zone change or a clock sync therefore neither skips nor repeats a reading. Comparing the two clocks at each wake-up is also how the program notices that the computer was suspended (it records a `gap` and does not average readings from before and after) or that the clock was changed (`clock_jump`).
-- **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, checks the installer's SHA-256 and keeps the file locked from that check until Windows starts it, so that nothing can swap it in between.
+- **Readings scheduled on a monotonic clock.** The next reading is scheduled on a clock that never goes backwards; the wall clock is only used to stamp what gets saved. A daylight-saving change, a time zone change or a clock sync therefore neither skips nor repeats a reading. Comparing the two clocks at each wake-up is also how the program notices that the computer was suspended (it records a `gap` and does not average readings from before and after) or that the clock was changed: a small step, or any step backwards, is recorded as `clock_jump`; a step forward of more than 5 seconds looks the same as a suspension and is recorded as `gap`.
+- **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, downloads the installer into a folder created for that download, checks its SHA-256 and keeps the file locked from that check until Windows starts it, so that another program cannot swap it in between.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
 - **Automated checks and releases.** Every change goes through clippy, the tests and the integration script on GitHub Actions, and every version is built there, with a provenance attestation.
-- **Tested at three levels.** 78 automated tests in the code: 77 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 77 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 65 checks, from the first run to a history file that cannot be written.
+- **Tested at three levels.** 81 automated tests in the code: 80 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 80 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 66 checks, from the first run to a history file that cannot be opened.
 
 ### How the code is organized
 
@@ -266,7 +266,7 @@ Measured on 2026-12-18 by [tests/windows/benchmark.ps1](tests/windows/benchmark.
 
 The CPU figure is the processor time the process used divided by the duration, so it is a share of one core, not of the whole machine. The working set is what the process occupies in RAM, including Windows libraries it shares with other programs; private memory is what belongs to this process alone.
 
-To repeat the measurement on your machine (it prints the processor and the Windows version next to the numbers, and never touches your settings):
+To repeat the measurement on your machine (it prints the processor and the Windows version next to the numbers, and never touches your settings or what starts with Windows):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
@@ -313,7 +313,7 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (77 tests, about 20 seconds after the build):
+To run the automated tests (80 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace
@@ -325,7 +325,7 @@ One more test checks the download-and-verify path against a real file on GitHub 
 cargo test -p chilichippers -- --ignored
 ```
 
-To drive the executable you have just built through the integration scenarios (about one minute; it works in a temporary folder and does not touch your settings):
+To drive the executable you have just built through the integration scenarios (about one minute; it works in a temporary folder and does not touch your settings or what starts with Windows):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\windows\integration.ps1
@@ -351,7 +351,7 @@ Both files carry a version number of their own, separate from the program's: `sc
 
 - **New options do not change the schema.** They arrive as optional keys with a default. A file written by an older version works in a newer one (missing keys get the default), and a file written by a newer version works in an older one (unknown keys are ignored). One caveat: **Apply** rewrites the file with the keys that version knows, so going back to an older version and clicking **Apply** drops the newer options.
 - **A change that removes a key or changes its meaning raises `schema_version`**, and with it the MAJOR version of the program. The version that makes the change converts the file on its first start and keeps the original next to it as `chilichippers.toml.v<old number>`.
-- **An older program that finds a newer `schema_version` does not guess.** It runs with the defaults, says so in the tray tooltip and leaves the file alone, exactly as it does with a file it cannot parse. The file is only replaced if you click **Apply**.
+- **An older program that finds a newer `schema_version` does not guess.** It runs with the defaults, says so in the tray tooltip and leaves the file alone, exactly as it does with a file it cannot parse. The file is only replaced if you click **Apply**, and in that case the newer file is first kept next to it as `chilichippers.toml.v<number>`.
 
 **History (`history.cclog`)**
 

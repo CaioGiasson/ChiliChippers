@@ -121,19 +121,22 @@ fn run(inbox: Receiver<Control>, report: impl Fn(Notice)) {
         }
         previous = Some((mono_s, wall_s));
 
+        // Um só resultado por rodada: uma gravação que dá certo logo depois de outra que falhou não
+        // faz o aviso piscar.
         let items = engine.tick(mono_s);
-        health.note(write_items(&mut log, &items, wall_s), &report);
+        let mut written = write_items(&mut log, &items, wall_s);
         let seen = engine.seen();
         if !seen.is_empty() {
             for sample in seen {
                 alerts.observe(sample, &mut alert_events);
             }
             for alert in alert_events.drain(..) {
-                health.note(write_alert(&mut log, &alert, wall_s), &report);
+                written = all_written(written, write_alert(&mut log, &alert, wall_s));
                 report(Notice::Alert(alert));
             }
             report(Notice::Live(seen.to_vec()));
         }
+        health.note(written, &report);
         if last_flush.elapsed() >= flush_every {
             sync(&mut log);
             last_flush = Instant::now();
@@ -175,12 +178,23 @@ fn load_config(path: &Path, report: &impl Fn(Notice)) -> Config {
     }
 }
 
+/// `None` quando não havia o que gravar; falha em qualquer uma das duas é falha.
+fn all_written(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a && b),
+        (a, None) => a,
+        (None, b) => b,
+    }
+}
+
 /// Log existente é mantido como está, mesmo que o tamanho configurado tenha mudado.
-/// Log ilegível é preservado com outro nome e um novo é criado.
+/// Log ilegível é preservado com outro nome e um novo é criado. Log que não pôde ser aberto
+/// (preso por outro programa, sem permissão) não é tocado: o programa segue sem histórico.
 fn open_log(path: &Path, max_bytes: u64) -> Option<LogFile> {
     if path.exists() {
         match LogFile::open(path) {
             Ok(log) => return Some(log),
+            Err(cc_logfmt::Error::Io(_)) => return None,
             Err(_) => {
                 let _ = std::fs::rename(path, path.with_extension(format!("bad-{}", unix_now())));
             }
@@ -197,6 +211,8 @@ fn write_items(log: &mut Option<LogFile>, items: &[LogItem], wall_s: u64) -> Opt
         return None;
     }
     let ts = wall_s as u32;
+    // Catálogo cheio não é falha de gravação: o canal novo fica de fora e os demais seguem gravando.
+    let mut registered = true;
     let records: Vec<(u32, u16, f32)> = items
         .iter()
         .filter_map(|item| {
@@ -208,10 +224,12 @@ fn write_items(log: &mut Option<LogFile>, items: &[LogItem], wall_s: u64) -> Opt
                 instance_key: item.instance,
                 label: item.label.to_string(),
             };
-            log.register_channel(spec, ts).ok().map(|id| (ts, id, item.value))
+            let id = log.register_channel(spec, ts);
+            registered &= !matches!(id, Err(cc_logfmt::Error::Io(_)));
+            id.ok().map(|id| (ts, id, item.value))
         })
         .collect();
-    Some(log.append(&records).is_ok() && records.len() == items.len())
+    Some(log.append(&records).is_ok() && registered)
 }
 
 /// Alerta vira registro num canal próprio: o tipo do sensor com o bit de alerta,
@@ -237,7 +255,11 @@ fn write_alert(log: &mut Option<LogFile>, alert: &AlertEvent, wall_s: u64) -> Op
         label: format!("{} {sign} {}", alert.label, alert.trigger),
     };
     let ts = wall_s as u32;
-    Some(log.register_channel(spec, ts).is_ok_and(|id| log.append(&[(ts, id, alert.value)]).is_ok()))
+    match log.register_channel(spec, ts) {
+        Ok(id) => Some(log.append(&[(ts, id, alert.value)]).is_ok()),
+        Err(cc_logfmt::Error::Io(_)) => Some(false),
+        Err(_) => None,
+    }
 }
 
 fn write_event(log: &mut Option<LogFile>, code: f32) -> Option<bool> {
