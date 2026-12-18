@@ -137,8 +137,16 @@ pub fn autostart_enabled() -> bool {
     !autostart_off() && (registered_command().is_some() || task_exists())
 }
 
+/// O que fazer com o valor em `Run` quando o início não é pela tarefa agendada: `(gravar, deu certo)`.
+/// Uma tarefa que não pôde ser removida continua iniciando o programa a cada login, então o valor
+/// em `Run` não é criado junto (seriam dois inícios) e o pedido de desligar não foi atendido.
+fn run_value_plan(enabled: bool, task_left: bool) -> (bool, bool) {
+    (enabled && !task_left, enabled || !task_left)
+}
+
 /// `elevated`: iniciar já como administrador, pela tarefa agendada. Criar ou
-/// remover a tarefa só funciona com o programa elevado.
+/// remover a tarefa só funciona com o programa elevado. Devolve `false` quando o
+/// início com o Windows não ficou como pedido.
 pub fn set_autostart(enabled: bool, elevated: bool) -> bool {
     if autostart_off() {
         return true;
@@ -146,10 +154,9 @@ pub fn set_autostart(enabled: bool, elevated: bool) -> bool {
     if enabled && elevated {
         return create_task() && set_run_value(false);
     }
-    if task_exists() {
-        schtasks(&["/Delete", "/TN", TASK_NAME, "/F"]);
-    }
-    set_run_value(enabled)
+    let task_left = task_exists() && !schtasks(&["/Delete", "/TN", TASK_NAME, "/F"]);
+    let (run_value, done) = run_value_plan(enabled, task_left);
+    set_run_value(run_value) && done
 }
 
 /// O processo atual roda com privilégio de administrador?
@@ -190,6 +197,14 @@ pub fn repair_autostart() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leftover_task_never_gets_a_run_value_beside_it() {
+        assert_eq!(run_value_plan(true, false), (true, true));
+        assert_eq!(run_value_plan(false, false), (false, true));
+        assert_eq!(run_value_plan(true, true), (false, true));
+        assert_eq!(run_value_plan(false, true), (false, false));
+    }
 
     #[test]
     fn task_runs_elevated_at_logon_without_scheduler_limits() {

@@ -235,7 +235,7 @@ As escolhas que deram forma ao programa, cada uma com o motivo e, quando existe,
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar, baixa o instalador para uma pasta criada para aquele download, confere o SHA-256 e mantém o arquivo travado desde a conferência até o Windows iniciá-lo, para outro programa não poder trocá-lo no meio do caminho.
 - **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
 - **Verificação e publicação automáticas.** Cada mudança passa por clippy, pelos testes e pelo roteiro de integração no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
-- **Testado em três níveis.** 81 testes automatizados no código: 80 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 80 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
+- **Testado em três níveis.** 82 testes automatizados no código: 81 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 81 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
 
 ### Como o código está organizado
 
@@ -313,7 +313,7 @@ Se algo der errado:
 - *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
 - *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
 
-Para rodar os testes automatizados (80 testes, cerca de 20 segundos depois da compilação):
+Para rodar os testes automatizados (81 testes, cerca de 20 segundos depois da compilação):
 
 ```powershell
 cargo test --workspace

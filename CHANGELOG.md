@@ -10,6 +10,10 @@ Mudanças que já estão na `main` e entram na próxima versão.
 
 - Um `chilichippers.toml` com `schema_version` mais novo que o do programa é tratado como arquivo que não pode ser lido: o programa roda com os padrões e não mexe no arquivo. Se você clicar em **Aplicar** mesmo assim, o arquivo mais novo é antes guardado como `chilichippers.toml.v<número>`.
 
+### Início com o Windows
+
+- Desligar a temperatura da CPU, ou o próprio "Iniciar com o Windows", com o programa aberto sem privilégio de administrador não cria mais um segundo início. Antes, a tarefa agendada não podia ser removida e o programa ainda gravava o valor em `Run`: no login seguinte ele era iniciado duas vezes. Agora a tarefa fica como único início e, quando o pedido era desligar, a linha de status avisa que é preciso abrir o programa como administrador.
+
 ### Histórico
 
 - Um `history.cclog` com cabeçalho de CRC válido e capacidade absurda é recusado como qualquer outro arquivo ilegível. Antes, a conta do tamanho esperado estourava.
