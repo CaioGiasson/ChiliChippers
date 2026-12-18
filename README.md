@@ -7,7 +7,7 @@
 <p align="center"><b>Chill your chips.</b><br>A hardware monitor for Windows that lives in the system tray, keeps its history in a fixed-size file and warns you when something runs hot.</p>
 
 <p align="center">
-  <img alt="Version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-c0392b">
+  <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-c0392b">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
   <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-pure%20Win32-b7410e">
   <img alt="650 KB executable" src="https://img.shields.io/badge/executable-650%20KB-2e7d32">
@@ -23,7 +23,8 @@ A single file. There is no installer: download it, double-click it and it is alr
 
 | Version | Released | Download | Checksum |
 |---|---|---|---|
-| **0.1.1** | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
+| **0.1.2** | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/chilichippers.exe) (654 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/SHA256SUMS.txt) |
+| 0.1.1 | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
 | 0.1.0 | 2026-12-17 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
 Every version is on the [Releases page](https://github.com/CaioGiasson/ChiliChippers/releases). What changed in each one is in [CHANGELOG.md](CHANGELOG.md) (the changelog and LOG_FORMAT.md are in Portuguese). Versions follow [semantic versioning](#versioning).

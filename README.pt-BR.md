@@ -7,7 +7,7 @@
 <p align="center"><b>Chill your chips.</b><br>Monitor de hardware para Windows que mora na bandeja, guarda o histórico em um arquivo de tamanho fixo e avisa quando algo esquenta.</p>
 
 <p align="center">
-  <img alt="Versão 0.1.1" src="https://img.shields.io/badge/vers%C3%A3o-0.1.1-c0392b">
+  <img alt="Versão 0.1.2" src="https://img.shields.io/badge/vers%C3%A3o-0.1.2-c0392b">
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
   <img alt="Feito em Rust" src="https://img.shields.io/badge/Rust-Win32%20puro-b7410e">
   <img alt="Executável de 650 KB" src="https://img.shields.io/badge/execut%C3%A1vel-650%20KB-2e7d32">
@@ -23,7 +23,8 @@ Um único arquivo. Não tem instalador: baixe, dê dois cliques e ele já está 
 
 | Versão | Lançamento | Download | Conferência |
 |---|---|---|---|
-| **0.1.1** | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
+| **0.1.2** | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/chilichippers.exe) (654 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/SHA256SUMS.txt) |
+| 0.1.1 | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
 | 0.1.0 | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
 Todas as versões estão na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases). O que mudou em cada uma está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).

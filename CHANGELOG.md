@@ -2,9 +2,9 @@
 
 Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
-## Ainda não publicado
+## 0.1.2 (18/12/2026)
 
-Mudanças que já estão na `main` e entram na próxima versão.
+Correções de robustez e de segurança. Nenhum sensor ou tela nova.
 
 ### Configuração
 

@@ -86,5 +86,6 @@ Por padrão são 15 segundos de aquecimento e 60 de medição por perfil; `-Seco
 | Data | Máquina | Executável | Automatizados | Manuais |
 |---|---|---|---|---|
 | 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.1 | 66 de 66 verificações | Nenhum executado nesta rodada. |
+| 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.2 | 66 de 66 verificações | Nenhum executado nesta rodada. |
 
 Ao rodar em outra máquina (Windows 11, placa AMD ou Intel, notebook), acrescente uma linha aqui: é assim que a lista de "testado em" do README deixa de depender de uma máquina só.
