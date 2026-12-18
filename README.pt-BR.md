@@ -7,7 +7,7 @@
 <p align="center"><b>Chill your chips.</b><br>Monitor de hardware para Windows que mora na bandeja, guarda o histórico em um arquivo de tamanho fixo e avisa quando algo esquenta.</p>
 
 <p align="center">
-  <img alt="Versão 0.1.1" src="https://img.shields.io/badge/vers%C3%A3o-0.1.1-c0392b">
+  <img alt="Versão 0.1.2" src="https://img.shields.io/badge/vers%C3%A3o-0.1.2-c0392b">
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
   <img alt="Feito em Rust" src="https://img.shields.io/badge/Rust-Win32%20puro-b7410e">
   <img alt="Executável de 650 KB" src="https://img.shields.io/badge/execut%C3%A1vel-650%20KB-2e7d32">
@@ -23,7 +23,8 @@ Um único arquivo. Não tem instalador: baixe, dê dois cliques e ele já está 
 
 | Versão | Lançamento | Download | Conferência |
 |---|---|---|---|
-| **0.1.1** | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
+| **0.1.2** | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/chilichippers.exe) (654 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/SHA256SUMS.txt) |
+| 0.1.1 | 18/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
 | 0.1.0 | 17/12/2026 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
 Todas as versões estão na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases). O que mudou em cada uma está no [CHANGELOG.md](CHANGELOG.md). As versões seguem o [versionamento semântico](#versionamento).
@@ -235,7 +236,7 @@ As escolhas que deram forma ao programa, cada uma com o motivo e, quando existe,
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar, baixa o instalador para uma pasta criada para aquele download, confere o SHA-256 e mantém o arquivo travado desde a conferência até o Windows iniciá-lo, para outro programa não poder trocá-lo no meio do caminho.
 - **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
 - **Verificação e publicação automáticas.** Cada mudança passa por clippy, pelos testes e pelo roteiro de integração no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
-- **Testado em três níveis.** 81 testes automatizados no código: 80 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 80 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
+- **Testado em três níveis.** 82 testes automatizados no código: 81 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 81 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
 
 ### Como o código está organizado
 
@@ -313,7 +314,7 @@ Se algo der errado:
 - *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
 - *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
 
-Para rodar os testes automatizados (80 testes, cerca de 20 segundos depois da compilação):
+Para rodar os testes automatizados (81 testes, cerca de 20 segundos depois da compilação):
 
 ```powershell
 cargo test --workspace

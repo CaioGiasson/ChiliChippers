@@ -987,7 +987,7 @@ unsafe fn apply(window: HWND) {
                 failure = Some(Msg::ErrSave);
             }
         }
-        cc_platform::set_autostart(form.autostart, wants_driver && cc_platform::is_elevated());
+        let autostart_set = cc_platform::set_autostart(form.autostart, wants_driver && cc_platform::is_elevated());
         crate::start_sampler();
         let hotkey_free = crate::register_hotkey(&crate::load_config().peek);
 
@@ -1000,6 +1000,9 @@ unsafe fn apply(window: HWND) {
         }
         if !hotkey_free {
             status = format!("{status} {}", tr(new_lang, Msg::ErrHotkey));
+        }
+        if !autostart_set {
+            status = format!("{status} {}", tr(new_lang, Msg::ErrAutostart));
         }
         if failure.is_none() && wants_driver {
             match driver_step(window, new_lang) {

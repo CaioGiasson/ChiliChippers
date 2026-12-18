@@ -7,7 +7,7 @@
 <p align="center"><b>Chill your chips.</b><br>A hardware monitor for Windows that lives in the system tray, keeps its history in a fixed-size file and warns you when something runs hot.</p>
 
 <p align="center">
-  <img alt="Version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-c0392b">
+  <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-c0392b">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
   <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-pure%20Win32-b7410e">
   <img alt="650 KB executable" src="https://img.shields.io/badge/executable-650%20KB-2e7d32">
@@ -23,7 +23,8 @@ A single file. There is no installer: download it, double-click it and it is alr
 
 | Version | Released | Download | Checksum |
 |---|---|---|---|
-| **0.1.1** | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
+| **0.1.2** | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/chilichippers.exe) (654 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.2/SHA256SUMS.txt) |
+| 0.1.1 | 2026-12-18 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.1/SHA256SUMS.txt) |
 | 0.1.0 | 2026-12-17 | [chilichippers.exe](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/chilichippers.exe) (650 KB) | [SHA256SUMS.txt](https://github.com/CaioGiasson/ChiliChippers/releases/download/v0.1.0/SHA256SUMS.txt) |
 
 Every version is on the [Releases page](https://github.com/CaioGiasson/ChiliChippers/releases). What changed in each one is in [CHANGELOG.md](CHANGELOG.md) (the changelog and LOG_FORMAT.md are in Portuguese). Versions follow [semantic versioning](#versioning).
@@ -235,7 +236,7 @@ The choices that shaped the program, each with its reason and, where there is on
 - **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, downloads the installer into a folder created for that download, checks its SHA-256 and keeps the file locked from that check until Windows starts it, so that another program cannot swap it in between.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
 - **Automated checks and releases.** Every change goes through clippy, the tests and the integration script on GitHub Actions, and every version is built there, with a provenance attestation.
-- **Tested at three levels.** 81 automated tests in the code: 80 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 80 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 66 checks, from the first run to a history file that cannot be opened.
+- **Tested at three levels.** 82 automated tests in the code: 81 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 81 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 66 checks, from the first run to a history file that cannot be opened.
 
 ### How the code is organized
 
@@ -313,7 +314,7 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (80 tests, about 20 seconds after the build):
+To run the automated tests (81 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace

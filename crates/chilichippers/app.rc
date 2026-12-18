@@ -2,8 +2,8 @@
 1 ICON "../../assets/chilichippers.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,1,1,0
-PRODUCTVERSION 0,1,1,0
+FILEVERSION 0,1,2,0
+PRODUCTVERSION 0,1,2,0
 FILEOS 0x40004L
 FILETYPE 0x1L
 BEGIN
@@ -13,12 +13,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ChiliChippers contributors"
             VALUE "FileDescription", "ChiliChippers: Chill your chips"
-            VALUE "FileVersion", "0.1.1"
+            VALUE "FileVersion", "0.1.2"
             VALUE "InternalName", "chilichippers"
             VALUE "LegalCopyright", "MIT License"
             VALUE "OriginalFilename", "chilichippers.exe"
             VALUE "ProductName", "ChiliChippers"
-            VALUE "ProductVersion", "0.1.1"
+            VALUE "ProductVersion", "0.1.2"
         END
     END
     BLOCK "VarFileInfo"
