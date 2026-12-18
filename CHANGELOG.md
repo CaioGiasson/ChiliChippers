@@ -12,6 +12,7 @@ Mudanças que já estão na `main` e entram na próxima versão.
 
 ### Histórico
 
+- Um `history.cclog` com cabeçalho de CRC válido e capacidade absurda é recusado como qualquer outro arquivo ilegível. Antes, a conta do tamanho esperado estourava.
 - Uma gravação que falha com o programa rodando passa a aparecer na dica do ícone da bandeja, que volta ao normal quando a gravação seguinte dá certo. Antes, só a falha ao abrir o arquivo era avisada.
 
 ### Segurança
