@@ -220,13 +220,20 @@ ChiliChippers does not send anything anywhere. The only network access is downlo
 
 ### Measured cost
 
-On a Xeon E5-2690 v3 running Windows 10, measuring the process for one minute:
+Measured on 2026-12-18 by [tests/windows/benchmark.ps1](tests/windows/benchmark.ps1), on a Xeon E5-2690 v3 (24 logical processors) running Windows 10 22H2. The program sits in the tray for 15 seconds and is then measured for 60 seconds:
 
-| Configuration | CPU (of one core) | Memory |
-|---|---|---|
-| Default (5 sensors, read every 5 s) | 0.03% | 9.1 MB |
-| All 14 sensors that need no driver, read every 5 s | 0.11% | 9.2 MB |
+| Configuration | CPU (of one core) | Working set | Private memory |
+|---|---|---|---|
+| Default (5 sensors, read every 5 s) | 0.03% | 9.3 MB | 1.9 MB |
+| All 14 sensors that need no driver, read every 5 s | 0.10% | 9.4 MB | 2.2 MB |
 
+The CPU figure is the processor time the process used divided by the duration, so it is a share of one core, not of the whole machine. The working set is what the process occupies in RAM, including Windows libraries it shares with other programs; private memory is what belongs to this process alone.
+
+To repeat the measurement on your machine (it prints the processor and the Windows version next to the numbers, and never touches your settings):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
+```
 ## Building your own copy
 
 You do not need to know how to program. It takes three installs and one command. Set aside about 20 minutes, most of it waiting for downloads.

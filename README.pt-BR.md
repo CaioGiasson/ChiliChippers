@@ -220,13 +220,20 @@ O ChiliChippers não envia nada para lugar nenhum. O único acesso à rede é ba
 
 ### Consumo medido
 
-Num Xeon E5-2690 v3 com Windows 10, medindo o processo por um minuto:
+Medido em 18/12/2026 pelo [tests/windows/benchmark.ps1](tests/windows/benchmark.ps1), em um Xeon E5-2690 v3 (24 processadores lógicos) com Windows 10 22H2. O programa fica 15 segundos na bandeja e depois é medido por 60 segundos:
 
-| Configuração | CPU (de um núcleo) | Memória |
-|---|---|---|
-| Padrão (5 sensores, leitura a cada 5 s) | 0,03% | 9,1 MB |
-| Os 14 sensores sem driver, leitura a cada 5 s | 0,11% | 9,2 MB |
+| Configuração | CPU (de um núcleo) | Conjunto de trabalho | Memória privada |
+|---|---|---|---|
+| Padrão (5 sensores, leitura a cada 5 s) | 0,03% | 9,3 MB | 1,9 MB |
+| Todos os 14 sensores que não exigem driver, leitura a cada 5 s | 0,10% | 9,4 MB | 2,2 MB |
 
+O número de CPU é o tempo de processador que o processo usou dividido pela duração, então é uma fração de um núcleo, não da máquina inteira. O conjunto de trabalho é o que o processo ocupa na RAM, incluindo bibliotecas do Windows que ele divide com outros programas; a memória privada é o que pertence só a este processo.
+
+Para repetir a medição na sua máquina (o roteiro imprime o processador e a versão do Windows junto dos números, e nunca toca nas suas configurações):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
+```
 ## Como compilar a sua própria cópia
 
 Você não precisa saber programar. São três instalações e um comando. Reserve uns 20 minutos, a maior parte esperando downloads.

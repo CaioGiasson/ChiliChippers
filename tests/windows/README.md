@@ -66,6 +66,20 @@ Estes cenários não são automatizados porque mexem na sessão de quem está us
 | M4 | Confirmação de administrador cancelada | No M3, ou na pergunta de reiniciar como administrador, cancele a confirmação do Windows. | O programa continua aberto, sem o sensor, e a linha de status explica o que falta. |
 | M5 | Suspensão | Com o programa rodando, suspenda o computador por alguns minutos e retome. Exporte o CSV. | Há um evento `gap` no momento da retomada e nenhuma leitura resume o período suspenso. |
 
+## Medição de consumo
+
+O `benchmark.ps1` mede CPU e memória do executável parado na bandeja, com os sensores padrão e com todos os sensores que não exigem driver. Usa a mesma pasta descartável e as mesmas garantias do roteiro de integração.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
+```
+
+Por padrão são 15 segundos de aquecimento e 60 de medição por perfil; `-Seconds` e `-WarmupSeconds` mudam isso. A CPU sai como porcentagem de um núcleo (tempo de processador do processo dividido pela duração). A saída traz o processador, a versão do Windows e a versão do executável, para o resultado poder ser comparado com o do README.
+
+| Data | Máquina | Executável | Padrão | Todos sem driver |
+|---|---|---|---|---|
+| 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, 24 processadores lógicos | compilado desta árvore, 648 KB | 0,026% de um núcleo, 9,3 MB de conjunto de trabalho, 1,9 MB privados | 0,104% de um núcleo, 9,4 MB, 2,2 MB |
+
 ## Registro de execuções
 
 | Data | Máquina | Executável | Automatizados | Manuais |
