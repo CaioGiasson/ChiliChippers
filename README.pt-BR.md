@@ -92,6 +92,12 @@ Para macOS e Linux, parte do caminho já está pronta. O formato do histórico, 
 | **Auditável** | Licença MIT, três dependências, formato de arquivo documentado, nenhum envio de dados. |
 
 <p align="center">
+  <img src="docs/img/demo.pt-BR.gif" width="600" alt="Demonstração animada: a janela de configurações na primeira execução, a aba Sensores, um alerta sendo configurado, o aviso de alerta, a aba Espiadinha e a espiadinha">
+</p>
+
+<p align="center"><sub>Seis telas capturadas do programa rodando, 3 segundos cada: primeira execução, sensores, configuração de um alerta, o alerta disparando, as opções da espiadinha e a espiadinha.</sub></p>
+
+<p align="center">
   <img src="docs/img/sensores.png" width="520" alt="Janela de configurações, aba Sensores: uma linha por sensor, com intervalo de leitura, intervalo de gravação, resumo e a opção de espiar">
 </p>
 

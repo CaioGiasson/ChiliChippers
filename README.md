@@ -92,6 +92,12 @@ For macOS and Linux, part of the groundwork is already done. The history format,
 | **Auditable** | MIT license, three dependencies, a documented file format, no data sent anywhere. |
 
 <p align="center">
+  <img src="docs/img/demo.gif" width="600" alt="Animated walkthrough: the settings window on the first run, the Sensors tab, an alert being set up, the alert notice, the Peek tab and the peek overlay">
+</p>
+
+<p align="center"><sub>Six screens captured from the running program, 3 seconds each: first run, sensors, setting up an alert, the alert firing, the peek settings and the peek overlay.</sub></p>
+
+<p align="center">
   <img src="docs/img/sensores.png" width="520" alt="Settings window, Sensors tab: one row per sensor, with read interval, save interval, summary and the peek option">
 </p>
 
