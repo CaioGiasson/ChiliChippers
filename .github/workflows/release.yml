@@ -49,6 +49,7 @@ jobs:
           Copy-Item target/release/chilichippers.exe dist/
           Copy-Item THIRD-PARTY-NOTICES.txt dist/
           Copy-Item third_party/pawnio/COPYING dist/PawnIO-LGPL-2.1.txt
+          Copy-Item third_party/pawnio/IntelMSR.p dist/PawnIO-IntelMSR.p
           $hash = (Get-FileHash dist/chilichippers.exe -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", "$hash  chilichippers.exe`n")
 
@@ -68,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "${{ github.ref_name }}"
-          dist/chilichippers.exe dist/SHA256SUMS.txt dist/THIRD-PARTY-NOTICES.txt dist/PawnIO-LGPL-2.1.txt
+          dist/chilichippers.exe dist/SHA256SUMS.txt dist/THIRD-PARTY-NOTICES.txt dist/PawnIO-LGPL-2.1.txt dist/PawnIO-IntelMSR.p
           --title "ChiliChippers $env:VERSION"
           --notes-file notes.md
           --verify-tag
