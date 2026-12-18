@@ -18,6 +18,12 @@ Um **canal** é uma série: um sensor, uma instância (um núcleo, uma unidade d
 
 O arquivo nasce com o tamanho final e nunca cresce. Não existe ponteiro de "posição atual" gravado: quem lê descobre a ordem pelo campo `seq` de cada registro.
 
+## Compatibilidade entre versões
+
+- `version_minor` sobe em acréscimos que um leitor mais antigo pode pular: um código novo de sensor ou de unidade, ou um uso para bytes hoje reservados. Um leitor deve aceitar qualquer `version_minor` e tratar código desconhecido como "desconhecido", sem recusar o arquivo.
+- `version_major` sobe quando o layout muda. Um leitor deve recusar um `version_major` que não conhece. O ChiliChippers, nesse caso, guarda o arquivo como `history.bad-<número>` e começa outro, sem gravar no original.
+- A descrição de cada versão já publicada do formato permanece neste documento.
+
 ## Cabeçalho (64 bytes usados, o resto é zero)
 
 | Offset | Tamanho | Campo | Valor |

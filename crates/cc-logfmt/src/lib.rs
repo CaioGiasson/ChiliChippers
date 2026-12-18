@@ -325,7 +325,9 @@ impl LogFile {
         {
             return Err(Error::BadHeader("layout"));
         }
-        if file.metadata()?.len() < data_offset + record_capacity * RECORD_SIZE as u64 {
+        // Os campos vêm do arquivo: uma capacidade absurda não pode estourar a conta nem passar por válida.
+        let declared_len = record_capacity.checked_mul(RECORD_SIZE as u64).and_then(|data| data.checked_add(data_offset));
+        if declared_len.is_none_or(|len| file.metadata().map_or(true, |meta| meta.len() < len)) {
             return Err(Error::BadHeader("file shorter than declared"));
         }
 

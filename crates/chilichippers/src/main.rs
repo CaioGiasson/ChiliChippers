@@ -153,7 +153,8 @@ pub(crate) fn start_sampler() {
         // Leituras novas só interessam à interface com a espiadinha aberta; acordá-la à toa custa CPU.
         let wake = !matches!(notice, Notice::Live(_)) || overlay::peek_visible();
         let (message, wparam) = match notice {
-            Notice::Status(Status::LogUnavailable) => (WM_STATUS, STATUS_LOG_UNAVAILABLE),
+            Notice::Status(Status::LogUnavailable | Status::LogWriteFailed) => (WM_STATUS, STATUS_LOG_UNAVAILABLE),
+            Notice::Status(Status::LogRecovered) => (WM_STATUS, STATUS_OK),
             Notice::Status(Status::ConfigInvalid) => (WM_STATUS, STATUS_CONFIG_INVALID),
             Notice::Live(samples) => {
                 if let Ok(mut live) = LIVE.lock() {
@@ -208,13 +209,29 @@ pub(crate) fn register_hotkey(peek: &PeekConfig) -> bool {
     unsafe { RegisterHotKey(window, PEEK_HOTKEY_ID, modifiers, peek.hotkey_key) != 0 }
 }
 
+/// Os avisos são bits independentes: `STATUS_OK` desfaz só o do log, porque a gravação voltar não
+/// conserta um arquivo de configuração inválido.
+fn merge_status(current: u32, notice: u32) -> u32 {
+    if notice == STATUS_OK {
+        current & !STATUS_LOG_UNAVAILABLE
+    } else {
+        current | notice
+    }
+}
+
+/// Com os dois avisos ativos, a dica mostra o do log: é o que está perdendo dados agora.
+fn tooltip_message(status: u32) -> Msg {
+    if status & STATUS_LOG_UNAVAILABLE != 0 {
+        Msg::TipLogUnavailable
+    } else if status & STATUS_CONFIG_INVALID != 0 {
+        Msg::TipConfigInvalid
+    } else {
+        Msg::TipOk
+    }
+}
+
 fn tooltip() -> &'static str {
-    let msg = match STATUS.load(Ordering::Relaxed) {
-        STATUS_LOG_UNAVAILABLE => Msg::TipLogUnavailable,
-        STATUS_CONFIG_INVALID => Msg::TipConfigInvalid,
-        _ => Msg::TipOk,
-    };
-    tr(lang(), msg)
+    tr(lang(), tooltip_message(STATUS.load(Ordering::Relaxed)))
 }
 
 fn main() {
@@ -386,7 +403,8 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 0
             }
             WM_STATUS => {
-                STATUS.store(wparam as u32, Ordering::Relaxed);
+                // Só esta thread grava em `STATUS`, então ler e gravar em separado não perde aviso.
+                STATUS.store(merge_status(STATUS.load(Ordering::Relaxed), wparam as u32), Ordering::Relaxed);
                 refresh_tooltip();
                 0
             }
@@ -513,5 +531,21 @@ pub(crate) fn load_icon(size: i32) -> HICON {
             CreateIconFromResourceEx(image.as_ptr(), image.len() as u32, 1, 0x0003_0000, size, size, LR_DEFAULTCOLOR)
         },
         None => ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_recovery_keeps_the_invalid_config_warning() {
+        let status = merge_status(STATUS_OK, STATUS_CONFIG_INVALID);
+        assert!(matches!(tooltip_message(status), Msg::TipConfigInvalid));
+        let status = merge_status(status, STATUS_LOG_UNAVAILABLE);
+        assert!(matches!(tooltip_message(status), Msg::TipLogUnavailable));
+        let status = merge_status(status, STATUS_OK);
+        assert!(matches!(tooltip_message(status), Msg::TipConfigInvalid));
+        assert!(matches!(tooltip_message(merge_status(STATUS_LOG_UNAVAILABLE, STATUS_OK)), Msg::TipOk));
     }
 }

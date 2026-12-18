@@ -46,12 +46,41 @@ To check that it really was built by GitHub from this repository, use the [GitHu
 gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
 ```
 
+### Why there is no digital signature yet, and the plan
+
+The executable is not signed with a code signing certificate. That is why SmartScreen warns on the first run, and why the administrator prompt, which only appears if you turn on the CPU temperature sensor, says "Unknown publisher".
+
+What you have instead today is the checksum and the provenance attestation above. They prove more than a signature does about *where the file came from* (this repository, this tag, built by GitHub and not on someone's computer), but Windows does not look at them, so the warnings stay.
+
+The options, as checked in December 2026:
+
+| Option | Cost | What it takes | Status |
+|---|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source projects | A published code signing policy, builds made by the CI, two-factor authentication for the maintainers and approval of each signing request. The certificate names SignPath Foundation as the publisher. | First choice. Not applied for yet. |
+| [Azure Artifact Signing](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) (formerly Trusted Signing) | About US$10 a month | Identity validation by Microsoft. For individual developers it is only open in the USA and Canada. | Only if that restriction is lifted. |
+| An OV certificate from a certificate authority | About US$150 to 300 a year | Identity validation and a key kept in a hardware token or a cloud HSM. | Fallback. |
+
+The plan, tracked in [issue #5](https://github.com/CaioGiasson/ChiliChippers/issues/5):
+
+1. Publish the project's code signing policy and apply to SignPath Foundation.
+2. Sign in [release.yml](.github/workflows/release.yml), between the build and the attestation, so that the attestation covers the signed file.
+3. Say in this README and in the changelog from which version on the executables are signed. From then on, `Get-AuthenticodeSignature .\chilichippers.exe` answers `Valid`.
+
+A signature will not make the SmartScreen warning disappear on day one: reputation is built per publisher, over weeks of downloads. What changes immediately is that the publisher gets a name and that the reputation carries over from one version to the next, instead of starting from zero with every new file.
+
 ## Next steps
+What is planned. Each item has a public [issue](https://github.com/CaioGiasson/ChiliChippers/issues), where the progress and the discussion happen:
 
-- **macOS version**
-- **Linux version**
+- **macOS version** ([#11](https://github.com/CaioGiasson/ChiliChippers/issues/11))
+- **Linux version** ([#12](https://github.com/CaioGiasson/ChiliChippers/issues/12))
+- **Signed executable** ([#5](https://github.com/CaioGiasson/ChiliChippers/issues/5))
+- **Windows 11 tested, with the result recorded** ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6))
+- **CPU temperature on AMD processors** ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7))
+- **Sensors validated on AMD and Intel graphics and on laptops** ([#8](https://github.com/CaioGiasson/ChiliChippers/issues/8))
+- **History chart inside the program** ([#9](https://github.com/CaioGiasson/ChiliChippers/issues/9))
+- **More alert rules** ([#10](https://github.com/CaioGiasson/ChiliChippers/issues/10))
 
-Part of the groundwork is already done. The history format, the alerts and the configuration do not depend on Windows (`crates/cc-logfmt` and `crates/cc-core`), and sensor reading is isolated in `crates/cc-platform`. What remains is to rewrite, for each system, that sensor reading and the interface (tray, settings window, peek overlay and alert notice), which today calls the Windows API directly, in `crates/chilichippers`.
+For macOS and Linux, part of the groundwork is already done. The history format, the alerts and the configuration do not depend on Windows (`crates/cc-logfmt` and `crates/cc-core`), and sensor reading is isolated in `crates/cc-platform`. What remains is to rewrite, for each system, that sensor reading and the interface (tray, settings window, peek overlay and alert notice), which today calls the Windows API directly, in `crates/chilichippers`.
 
 ## At a glance
 
@@ -61,6 +90,12 @@ Part of the groundwork is already done. The history format, the alerts and the c
 | **No installation** | A 650 KB `.exe`, with no installer and no administrator prompt. |
 | **History that does not grow** | The file is created at the size you chose; when it fills up, the oldest data gives way to the newest. |
 | **Auditable** | MIT license, three dependencies, a documented file format, no data sent anywhere. |
+
+<p align="center">
+  <img src="docs/img/demo.gif" width="600" alt="Animated walkthrough: the settings window on the first run, the Sensors tab, an alert being set up, the alert notice, the Peek tab and the peek overlay">
+</p>
+
+<p align="center"><sub>Six screens captured from the running program, 3 seconds each: first run, sensors, setting up an alert, the alert firing, the peek settings and the peek overlay.</sub></p>
 
 <p align="center">
   <img src="docs/img/sensores.png" width="520" alt="Settings window, Sensors tab: one row per sensor, with read interval, save interval, summary and the peek option">
@@ -170,22 +205,37 @@ On the **General** tab you can switch to a folder of your own or to portable mod
 .\chilichippers.exe --export-csv history.csv
 ```
 
-It works whether the program is running or not.
+It works whether the program is running or not. The exit code is 0 when the file was written and 1 when the history could not be read or the destination could not be created.
 
-## Under the hood
+### When the history cannot be written
 
-The decisions that keep the program small and reliable:
+The history is the reason the program exists, so a write failure never stops the measuring, and it is never silent. While something is wrong, the tooltip of the tray icon (hover the mouse over the chili pepper) reads **"ChiliChippers: cannot write the history log"** instead of the slogan.
 
-- **Direct Win32, no UI framework.** The tray, the tabbed window, the global shortcut and the overlay panels are calls to the Windows API. That is what keeps the executable at 650 KB and memory at 9 MB.
-- **A custom history format, binary and circular.** 16-byte records in a fixed-size file, each with a CRC. A power loss in the middle of a write damages at most one record, which the reader discards. There is no "current position" pointer to corrupt: the order comes from a counter in each record. All of it is described in [LOG_FORMAT.md](LOG_FORMAT.md).
+| Situation | What happens | What is lost | When it recovers |
+|---|---|---|---|
+| The file cannot be opened or created at startup (held by another program, no permission, folder missing) | The program runs without a history. Alerts and the peek overlay keep working. | Everything measured while it lasts. The existing file is not touched. | The next time the program starts, or when you click **Apply**. |
+| The file exists but is not a readable history (damaged header, or made by an incompatible version) | It is kept under the name `history.bad-<number>` and a new, empty history is created. | Nothing is deleted: the old file stays in the folder. | Immediately. |
+| A write fails while running (a removed USB drive in portable mode, for example) | That save is skipped and the tray tooltip shows the warning. | The values of that save only. | By itself: every following save tries again, and the tooltip goes back to normal when one succeeds. |
+| The disk is full | Nothing: the file is created at its full size up front and never grows. A full disk only prevents creating the file (the first row) or resizing it, and then **Apply** answers "Could not save". | Nothing that was already recorded. | After freeing space, click **Apply** again. |
+| Power loss or a forced shutdown | Saved values are handed to Windows right away and forced to the disk every 5 minutes (`flush_interval_s` in `chilichippers.toml`). | Up to those last minutes, plus at most one half-written record, which is discarded on reading. | On the next start. |
+
+To investigate afterwards, export the CSV and look at the `event` rows: every run begins with `start` and ends with `clean_stop`, so a `start` that does not follow a `clean_stop` marks a run that was cut short, and `gap` marks a stretch with no readings: the computer was suspended, or the clock was moved forward by more than 5 seconds, which the program cannot tell apart from a suspension.
+
+## Technical decisions
+
+The choices that shaped the program, each with its reason and, where there is one, the price paid for it. The full record of requirements and of the alternatives considered is in [docs/refinement](docs/refinement) (in Portuguese).
+
+- **Direct Win32, no UI framework.** The tray, the tabbed window, the global shortcut and the overlay panels are calls to the Windows API. That is what keeps the executable at 650 KB and memory at 9 MB. The price: every control is positioned by hand, and the interface will have to be rewritten for another operating system.
+- **A custom history format, binary and circular.** 16-byte records in a fixed-size file, each with a CRC. A power loss in the middle of a write damages at most one record, which the reader discards. There is no "current position" pointer to corrupt: the order comes from a counter in each record. A database or an ever-growing text log would have been less work, but neither gives a file with a hard size limit that survives a power cut with no repair step. The price: the format needs its own documentation and its own reader ([LOG_FORMAT.md](LOG_FORMAT.md)), and the whole size is reserved on disk from the first run.
 - **GPU without a vendor library.** Temperature, usage and memory come from the Windows graphics kernel (D3DKMT), the same path Task Manager uses. One code path for NVIDIA, AMD and Intel, without administrator rights.
 - **Cost measured, not estimated.** Each sensor had its cost measured in isolation in the final executable. Two optimizations came out of that: the GPU only queries the engines that have already done work, and the network only queries the physical interfaces instead of scanning the whole table (from 1.7 ms to 0.08 ms per reading).
 - **Alerts with hysteresis and a sustain count.** One value to trigger, another to clear and a minimum number of readings in a row, so that a single spike or a value hovering at the limit does not turn into a queue of notices.
-- **An isolated operating system boundary.** The file format, the summarizing of readings, the alerts and the configuration do not know Windows exists. Everything that reads sensors is in a single crate, which would be swapped out for Linux or macOS; the interface calls the Windows API directly and would need to be rewritten.
-- **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on and checks the installer's SHA-256 before opening it.
+- **A core that does not know the operating system.** The file format (`cc-logfmt`) and the summarizing of readings, the alerts and the configuration (`cc-core`) do not know Windows exists. Everything that reads sensors is in a single crate, which would be swapped out for Linux or macOS. It is also what lets most of the automated tests exercise the logic alone, with no window and no sensor.
+- **Readings scheduled on a monotonic clock.** The next reading is scheduled on a clock that never goes backwards; the wall clock is only used to stamp what gets saved. A daylight-saving change, a time zone change or a clock sync therefore neither skips nor repeats a reading. Comparing the two clocks at each wake-up is also how the program notices that the computer was suspended (it records a `gap` and does not average readings from before and after) or that the clock was changed: a small step, or any step backwards, is recorded as `clock_jump`; a step forward of more than 5 seconds looks the same as a suspension and is recorded as `gap`.
+- **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, downloads the installer into a folder created for that download, checks its SHA-256 and keeps the file locked from that check until Windows starts it, so that another program cannot swap it in between.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
-- **Automated checks and releases.** Every change goes through clippy and the tests on GitHub Actions, and every version is built there, with a provenance attestation.
-- **57 automated tests**, plus a script that drives the real executable: form validation, alert firing, the peek overlay by shortcut, export.
+- **Automated checks and releases.** Every change goes through clippy, the tests and the integration script on GitHub Actions, and every version is built there, with a provenance attestation.
+- **Tested at three levels.** 81 automated tests in the code: 80 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 80 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 66 checks, from the first run to a history file that cannot be opened.
 
 ### How the code is organized
 
@@ -196,7 +246,8 @@ The decisions that keep the program small and reliable:
 | `crates/cc-platform` | Everything that talks to Windows to read sensors. |
 | `crates/chilichippers` | The program: tray, settings window, alert notice, peek overlay. |
 | `third_party/pawnio` | The PawnIO module embedded in the executable, with its origin, license and SHA-256. |
-| `.github/workflows` | The automated checks (clippy, tests, build) and the publishing of versions. |
+| `tests/windows` | The integration script that drives the real executable, the resource measurement script and the manual test procedures. |
+| `.github/workflows` | The automated checks (clippy, tests, build, integration script) and the publishing of versions. |
 | `docs/refinement` | The product refinement: requirements, technical decisions and delivery plan. |
 | `assets`, `logos` | The icon, the logo and the brand rules. |
 
@@ -206,13 +257,20 @@ ChiliChippers does not send anything anywhere. The only network access is downlo
 
 ### Measured cost
 
-On a Xeon E5-2690 v3 running Windows 10, measuring the process for one minute:
+Measured on 2026-12-18 by [tests/windows/benchmark.ps1](tests/windows/benchmark.ps1), on a Xeon E5-2690 v3 (24 logical processors) running Windows 10 22H2. The program sits in the tray for 15 seconds and is then measured for 60 seconds:
 
-| Configuration | CPU (of one core) | Memory |
-|---|---|---|
-| Default (5 sensors, read every 5 s) | 0.03% | 9.1 MB |
-| All 14 sensors that need no driver, read every 5 s | 0.11% | 9.2 MB |
+| Configuration | CPU (of one core) | Working set | Private memory |
+|---|---|---|---|
+| Default (5 sensors, read every 5 s) | 0.03% | 9.3 MB | 1.9 MB |
+| All 14 sensors that need no driver, read every 5 s | 0.10% | 9.4 MB | 2.2 MB |
 
+The CPU figure is the processor time the process used divided by the duration, so it is a share of one core, not of the whole machine. The working set is what the process occupies in RAM, including Windows libraries it shares with other programs; private memory is what belongs to this process alone.
+
+To repeat the measurement on your machine (it prints the processor and the Windows version next to the numbers, and never touches your settings or what starts with Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\benchmark.ps1
+```
 ## Building your own copy
 
 You do not need to know how to program. It takes three installs and one command. Set aside about 20 minutes, most of it waiting for downloads.
@@ -255,10 +313,22 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (57 tests, about 10 seconds):
+To run the automated tests (80 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace
+```
+
+One more test checks the download-and-verify path against a real file on GitHub (84 KB). It is skipped by default so that the tests never need the internet:
+
+```powershell
+cargo test -p chilichippers -- --ignored
+```
+
+To drive the executable you have just built through the integration scenarios (about one minute; it works in a temporary folder and does not touch your settings or what starts with Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\windows\integration.ps1
 ```
 
 ## Versioning
@@ -273,15 +343,33 @@ While the version starts with `0.`, the program is in initial development and a 
 
 Each version has a Git tag (`v0.1.0`), a [Release](https://github.com/CaioGiasson/ChiliChippers/releases) with the executable built by GitHub Actions and its SHA-256, and an entry in [CHANGELOG.md](CHANGELOG.md).
 
+### Compatibility of settings and history
+
+Both files carry a version number of their own, separate from the program's: `schema_version` in `chilichippers.toml` and `version_major.version_minor` in the header of `history.cclog`. Both are at their first version (`1` and `1.0`), so no conversion has been needed yet and there is no conversion code. These are the rules the program follows today and the ones future versions will keep.
+
+**Settings (`chilichippers.toml`)**
+
+- **New options do not change the schema.** They arrive as optional keys with a default. A file written by an older version works in a newer one (missing keys get the default), and a file written by a newer version works in an older one (unknown keys are ignored). One caveat: **Apply** rewrites the file with the keys that version knows, so going back to an older version and clicking **Apply** drops the newer options.
+- **A change that removes a key or changes its meaning raises `schema_version`**, and with it the MAJOR version of the program. The version that makes the change converts the file on its first start and keeps the original next to it as `chilichippers.toml.v<old number>`.
+- **An older program that finds a newer `schema_version` does not guess.** It runs with the defaults, says so in the tray tooltip and leaves the file alone, exactly as it does with a file it cannot parse. The file is only replaced if you click **Apply**, and in that case the newer file is first kept next to it as `chilichippers.toml.v<number>`.
+
+**History (`history.cclog`)**
+
+- **`version_minor` goes up for additions an older reader can skip**: a new sensor or unit code, or a use for bytes that are reserved today. An older program keeps reading and writing the file, and shows a sensor it does not know as `unknown` in the CSV.
+- **`version_major` goes up when the layout changes.** A program never writes into a file of a major version it does not know: it keeps the file as `history.bad-<number>` and starts a new history, so nothing is destroyed by installing an older or a newer version by mistake.
+- **A version that raises `version_major` ships with the conversion** of the previous format, and the description of every format that was ever published stays in [LOG_FORMAT.md](LOG_FORMAT.md).
+- **Resizing is not a format change.** Changing the size keeps the newest records that fit, in the same format.
+- **The CSV export is the long-term copy.** Its columns are documented in [LOG_FORMAT.md](LOG_FORMAT.md); a new column is only ever added at the end.
+
 ## Known limitations
 
-- **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors. Tested on a Xeon E5-2690 v3.
+- **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors ([#7](https://github.com/CaioGiasson/ChiliChippers/issues/7)). Tested on a Xeon E5-2690 v3.
 - **Fan speed** is not measured.
 - **GPU temperature** depends on the card's driver reporting it to Windows (drivers from 2018 onward, Windows 10 version 1803 or newer). If the card does not report it, the sensor simply does not appear.
 - **CPU frequency** does not show turbo: the value stops at the nominal frequency.
-- **The executable has no digital signature**, hence the SmartScreen warning on the first run.
-- Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet.
-- The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved).
+- **The executable has no digital signature**, hence the SmartScreen warning on the first run. The plan is [above](#why-there-is-no-digital-signature-yet-and-the-plan).
+- Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet ([#6](https://github.com/CaioGiasson/ChiliChippers/issues/6), [#8](https://github.com/CaioGiasson/ChiliChippers/issues/8)). The machines and scenarios that were tested are recorded in [tests/windows/README.md](tests/windows/README.md).
+- The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved; [#10](https://github.com/CaioGiasson/ChiliChippers/issues/10)).
 
 ## License
 

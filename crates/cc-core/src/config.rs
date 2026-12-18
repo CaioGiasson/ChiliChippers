@@ -10,6 +10,14 @@ pub const SCHEMA_VERSION: u32 = 1;
 const MIN_LOG_MB: u32 = 1;
 const MAX_LOG_MB: u32 = 16 * 1024;
 
+/// Por que um arquivo de configuração não pôde ser usado.
+#[derive(Debug)]
+pub enum ConfigError {
+    Invalid(toml::de::Error),
+    /// Escrito por uma versão mais nova do programa, com um esquema que esta não conhece.
+    NewerSchema(u32),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -115,8 +123,14 @@ impl Default for LogConfig {
 }
 
 impl Config {
-    pub fn from_toml(text: &str) -> Result<Config, toml::de::Error> {
-        toml::from_str(text)
+    /// Chaves desconhecidas são ignoradas e chaves ausentes recebem o padrão, então arquivos de versões
+    /// vizinhas com o mesmo esquema são aceitos. Um esquema mais novo é recusado em vez de adivinhado.
+    pub fn from_toml(text: &str) -> Result<Config, ConfigError> {
+        let config: Config = toml::from_str(text).map_err(ConfigError::Invalid)?;
+        if config.schema_version > SCHEMA_VERSION {
+            return Err(ConfigError::NewerSchema(config.schema_version));
+        }
+        Ok(config)
     }
 
     pub fn to_toml(&self) -> String {
@@ -340,6 +354,22 @@ mod tests {
 
     #[test]
     fn invalid_file_is_an_error() {
-        assert!(Config::from_toml("defaults = 3").is_err());
+        assert!(matches!(Config::from_toml("defaults = 3"), Err(ConfigError::Invalid(_))));
+    }
+
+    #[test]
+    fn neighbouring_versions_with_the_same_schema_are_accepted() {
+        // Arquivo de uma versão mais nova: chave e seção que esta não conhece.
+        let newer = Config::from_toml("future_option = true\n[future_section]\nvalue = 1\n[log]\nmax_size_mb = 7\n").unwrap();
+        assert_eq!(newer.log.max_size_mb, 7);
+        // Arquivo de uma versão mais antiga: sem chaves que esta conhece.
+        let older = Config::from_toml("schema_version = 1\n").unwrap();
+        assert_eq!(older, Config::default());
+    }
+
+    #[test]
+    fn newer_schema_is_refused() {
+        let text = format!("schema_version = {}\n", SCHEMA_VERSION + 1);
+        assert!(matches!(Config::from_toml(&text), Err(ConfigError::NewerSchema(v)) if v == SCHEMA_VERSION + 1));
     }
 }

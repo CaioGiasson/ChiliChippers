@@ -124,13 +124,25 @@ fn set_run_value(enabled: bool) -> bool {
     status == 0 || !enabled
 }
 
+/// Com esta variável de ambiente definida, o programa não lê nem altera o início com o Windows.
+/// Existe para os roteiros de `tests/windows`, que rodam cópias descartáveis do executável: sem ela,
+/// uma cópia de teste regravaria o valor em `Run` do usuário apontando para si mesma.
+pub const AUTOSTART_OFF_VARIABLE: &str = "CHILICHIPPERS_NO_AUTOSTART";
+
+fn autostart_off() -> bool {
+    std::env::var_os(AUTOSTART_OFF_VARIABLE).is_some()
+}
+
 pub fn autostart_enabled() -> bool {
-    registered_command().is_some() || task_exists()
+    !autostart_off() && (registered_command().is_some() || task_exists())
 }
 
 /// `elevated`: iniciar já como administrador, pela tarefa agendada. Criar ou
 /// remover a tarefa só funciona com o programa elevado.
 pub fn set_autostart(enabled: bool, elevated: bool) -> bool {
+    if autostart_off() {
+        return true;
+    }
     if enabled && elevated {
         return create_task() && set_run_value(false);
     }
@@ -162,8 +174,12 @@ pub fn is_elevated() -> bool {
         known != 0 && elevation.TokenIsElevated != 0
     }
 }
+
 /// Executável movido com a opção ligada: corrige o caminho registrado.
 pub fn repair_autostart() {
+    if autostart_off() {
+        return;
+    }
     if let (Some(registered), Some(expected)) = (registered_command(), expected_command()) {
         if registered != expected {
             set_run_value(true);

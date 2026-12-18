@@ -2,6 +2,29 @@
 
 Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
+## Ainda não publicado
+
+Mudanças que já estão na `main` e entram na próxima versão.
+
+### Configuração
+
+- Um `chilichippers.toml` com `schema_version` mais novo que o do programa é tratado como arquivo que não pode ser lido: o programa roda com os padrões e não mexe no arquivo. Se você clicar em **Aplicar** mesmo assim, o arquivo mais novo é antes guardado como `chilichippers.toml.v<número>`.
+
+### Histórico
+
+- Um `history.cclog` com cabeçalho de CRC válido e capacidade absurda é recusado como qualquer outro arquivo ilegível. Antes, a conta do tamanho esperado estourava.
+- Uma gravação que falha com o programa rodando passa a aparecer na dica do ícone da bandeja, que volta ao normal quando a gravação seguinte dá certo. Antes, só a falha ao abrir o arquivo era avisada. O aviso de configuração inválida não some junto.
+- Um `history.cclog` que não pôde ser aberto (preso por outro programa, sem permissão) não é mais renomeado para `history.bad-<número>`: só o arquivo que foi lido e não é um histórico válido recebe esse nome.
+
+### Segurança
+
+- O instalador do PawnIO é baixado para uma pasta criada na hora (`%TEMP%\ChiliChippers-setup-<aleatório>`) e fica travado desde a conferência do SHA-256 até o Windows iniciá-lo. Antes, a pasta tinha nome fixo e o arquivo ficava destravado: outro programa do mesmo usuário poderia trocar o arquivo, ou redirecionar a pasta, nesse intervalo e ser executado como administrador. A proteção termina quando o instalador começa a rodar.
+- A pasta de uma instalação anterior é apagada antes de cada download.
+
+### Testes
+
+- A variável de ambiente `CHILICHIPPERS_NO_AUTOSTART` impede o programa de ler ou alterar o início com o Windows. Existe para os roteiros de `tests/windows`: sem ela, uma cópia de teste regravava o valor em `Run` do usuário apontando para si mesma.
+
 ## 0.1.1 (18/12/2026)
 
 Sem mudança de comportamento no programa.

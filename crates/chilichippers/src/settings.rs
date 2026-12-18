@@ -973,7 +973,16 @@ unsafe fn apply(window: HWND) {
         }
         let dir = roots.data_dir();
         if failure.is_none() {
-            let saved = std::fs::write(dir.join(CONFIG_FILE), form.config.to_toml()).is_ok();
+            let file = dir.join(CONFIG_FILE);
+            // Arquivo de uma versão mais nova, que este programa não soube ler: fica guardado ao lado.
+            let newer = std::fs::read_to_string(&file).ok().and_then(|text| match Config::from_toml(&text) {
+                Err(cc_core::ConfigError::NewerSchema(version)) => Some(version),
+                _ => None,
+            });
+            let kept = newer.is_none_or(|version| {
+                std::fs::copy(&file, dir.join(format!("{CONFIG_FILE}.v{version}"))).is_ok()
+            });
+            let saved = kept && std::fs::write(&file, form.config.to_toml()).is_ok();
             if !saved || (resize && LogFile::resize(&dir.join(LOG_FILE), new_bytes).is_err()) {
                 failure = Some(Msg::ErrSave);
             }
