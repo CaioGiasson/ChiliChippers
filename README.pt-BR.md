@@ -46,8 +46,29 @@ Para conferir que ele foi mesmo compilado pelo GitHub a partir deste repositóri
 gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
 ```
 
-## Próximos passos
+### Por que ainda não há assinatura digital, e o plano
 
+O executável não é assinado com um certificado de assinatura de código. É por isso que o SmartScreen avisa na primeira execução, e que a confirmação de administrador, que só aparece se você ligar o sensor de temperatura da CPU, diz "Fornecedor desconhecido".
+
+O que existe hoje no lugar é a soma de verificação e o atestado de origem acima. Eles provam mais do que uma assinatura sobre *de onde o arquivo veio* (este repositório, esta etiqueta, compilado pelo GitHub e não no computador de alguém), mas o Windows não olha para eles, então os avisos continuam.
+
+As opções, conferidas em dezembro de 2026:
+
+| Opção | Custo | O que exige | Situação |
+|---|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Gratuita para projetos de código aberto | Política de assinatura de código publicada, builds feitos pelo CI, autenticação em dois fatores dos mantenedores e aprovação de cada pedido de assinatura. O certificado traz a SignPath Foundation como fornecedor. | Primeira escolha. Ainda não solicitada. |
+| [Azure Artifact Signing](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) (antigo Trusted Signing) | Cerca de US$ 10 por mês | Validação de identidade pela Microsoft. Para desenvolvedores individuais, só está aberto nos EUA e no Canadá. | Só se essa restrição cair. |
+| Certificado OV de uma autoridade certificadora | Cerca de US$ 150 a 300 por ano | Validação de identidade e chave guardada em token físico ou HSM na nuvem. | Alternativa. |
+
+O plano, acompanhado na [issue #5](https://github.com/CaioGiasson/ChiliChippers/issues/5):
+
+1. Publicar a política de assinatura de código do projeto e fazer o pedido à SignPath Foundation.
+2. Assinar no [release.yml](.github/workflows/release.yml), entre o build e o atestado, para o atestado cobrir o arquivo já assinado.
+3. Dizer neste README e no changelog a partir de qual versão os executáveis são assinados. A partir daí, `Get-AuthenticodeSignature .\chilichippers.exe` responde `Valid`.
+
+A assinatura não faz o aviso do SmartScreen sumir no primeiro dia: a reputação é construída por fornecedor, ao longo de semanas de downloads. O que muda de imediato é que o fornecedor passa a ter nome e que a reputação passa de uma versão para a seguinte, em vez de começar do zero a cada arquivo novo.
+
+## Próximos passos
 - **Versão para macOS**
 - **Versão para Linux**
 
@@ -332,7 +353,7 @@ Os dois arquivos têm um número de versão próprio, separado do número do pro
 - **Rotação de ventoinhas** não é medida.
 - **Temperatura da GPU** depende de o driver da placa informá-la ao Windows (drivers de 2018 em diante, Windows 10 versão 1803 ou mais novo). Se a placa não informa, o sensor simplesmente não aparece.
 - **Frequência da CPU** não mostra turbo: o valor para na frequência nominal.
-- **O executável não tem assinatura digital**, por isso o aviso do SmartScreen na primeira execução.
+- **O executável não tem assinatura digital**, por isso o aviso do SmartScreen na primeira execução. O plano está [acima](#por-que-ainda-não-há-assinatura-digital-e-o-plano).
 - Testado em Windows 10 com placa NVIDIA. Windows 11, placas AMD e Intel, notebooks (bateria) e telas com escala acima de 100% usam os mesmos caminhos de código, mas ainda não foram testados.
 - São 8 linhas de alerta na tela. Mais do que isso, só editando o `chilichippers.toml` (as regras extras são preservadas).
 

@@ -46,8 +46,29 @@ To check that it really was built by GitHub from this repository, use the [GitHu
 gh attestation verify .\chilichippers.exe --repo CaioGiasson/ChiliChippers
 ```
 
-## Next steps
+### Why there is no digital signature yet, and the plan
 
+The executable is not signed with a code signing certificate. That is why SmartScreen warns on the first run, and why the administrator prompt, which only appears if you turn on the CPU temperature sensor, says "Unknown publisher".
+
+What you have instead today is the checksum and the provenance attestation above. They prove more than a signature does about *where the file came from* (this repository, this tag, built by GitHub and not on someone's computer), but Windows does not look at them, so the warnings stay.
+
+The options, as checked in December 2026:
+
+| Option | Cost | What it takes | Status |
+|---|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source projects | A published code signing policy, builds made by the CI, two-factor authentication for the maintainers and approval of each signing request. The certificate names SignPath Foundation as the publisher. | First choice. Not applied for yet. |
+| [Azure Artifact Signing](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) (formerly Trusted Signing) | About US$10 a month | Identity validation by Microsoft. For individual developers it is only open in the USA and Canada. | Only if that restriction is lifted. |
+| An OV certificate from a certificate authority | About US$150 to 300 a year | Identity validation and a key kept in a hardware token or a cloud HSM. | Fallback. |
+
+The plan, tracked in [issue #5](https://github.com/CaioGiasson/ChiliChippers/issues/5):
+
+1. Publish the project's code signing policy and apply to SignPath Foundation.
+2. Sign in [release.yml](.github/workflows/release.yml), between the build and the attestation, so that the attestation covers the signed file.
+3. Say in this README and in the changelog from which version on the executables are signed. From then on, `Get-AuthenticodeSignature .\chilichippers.exe` answers `Valid`.
+
+A signature will not make the SmartScreen warning disappear on day one: reputation is built per publisher, over weeks of downloads. What changes immediately is that the publisher gets a name and that the reputation carries over from one version to the next, instead of starting from zero with every new file.
+
+## Next steps
 - **macOS version**
 - **Linux version**
 
@@ -332,7 +353,7 @@ Both files carry a version number of their own, separate from the program's: `sc
 - **Fan speed** is not measured.
 - **GPU temperature** depends on the card's driver reporting it to Windows (drivers from 2018 onward, Windows 10 version 1803 or newer). If the card does not report it, the sensor simply does not appear.
 - **CPU frequency** does not show turbo: the value stops at the nominal frequency.
-- **The executable has no digital signature**, hence the SmartScreen warning on the first run.
+- **The executable has no digital signature**, hence the SmartScreen warning on the first run. The plan is [above](#why-there-is-no-digital-signature-yet-and-the-plan).
 - Tested on Windows 10 with an NVIDIA card. Windows 11, AMD and Intel cards, laptops (battery) and displays scaled above 100% use the same code paths, but have not been tested yet.
 - The window has 8 alert rows. For more than that, you have to edit `chilichippers.toml` (the extra rules are preserved).
 
