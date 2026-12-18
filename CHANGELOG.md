@@ -6,6 +6,10 @@ Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. 
 
 Mudanças que já estão na `main` e entram na próxima versão.
 
+### Configuração
+
+- Um `chilichippers.toml` com `schema_version` mais novo que o do programa é tratado como arquivo que não pode ser lido: o programa roda com os padrões e não mexe no arquivo.
+
 ### Histórico
 
 - Uma gravação que falha com o programa rodando passa a aparecer na dica do ícone da bandeja, que volta ao normal quando a gravação seguinte dá certo. Antes, só a falha ao abrir o arquivo era avisada.

@@ -8,7 +8,7 @@ pub mod export;
 mod sensor;
 
 pub use alerts::{AlertEngine, AlertEvent, AlertRule, Direction};
-pub use config::{Config, Corner, Defaults, LogConfig, PeekConfig, SensorConfig};
+pub use config::{Config, ConfigError, Corner, Defaults, LogConfig, PeekConfig, SensorConfig};
 pub use engine::{Engine, KindSettings, LogItem};
 pub use sensor::{Method, Sample, SensorKind, Source, Unit};
 

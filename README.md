@@ -287,6 +287,24 @@ While the version starts with `0.`, the program is in initial development and a 
 
 Each version has a Git tag (`v0.1.0`), a [Release](https://github.com/CaioGiasson/ChiliChippers/releases) with the executable built by GitHub Actions and its SHA-256, and an entry in [CHANGELOG.md](CHANGELOG.md).
 
+### Compatibility of settings and history
+
+Both files carry a version number of their own, separate from the program's: `schema_version` in `chilichippers.toml` and `version_major.version_minor` in the header of `history.cclog`. Both are at their first version (`1` and `1.0`), so no conversion has been needed yet and there is no conversion code. These are the rules the program follows today and the ones future versions will keep.
+
+**Settings (`chilichippers.toml`)**
+
+- **New options do not change the schema.** They arrive as optional keys with a default. A file written by an older version works in a newer one (missing keys get the default), and a file written by a newer version works in an older one (unknown keys are ignored). One caveat: **Apply** rewrites the file with the keys that version knows, so going back to an older version and clicking **Apply** drops the newer options.
+- **A change that removes a key or changes its meaning raises `schema_version`**, and with it the MAJOR version of the program. The version that makes the change converts the file on its first start and keeps the original next to it as `chilichippers.toml.v<old number>`.
+- **An older program that finds a newer `schema_version` does not guess.** It runs with the defaults, says so in the tray tooltip and leaves the file alone, exactly as it does with a file it cannot parse. The file is only replaced if you click **Apply**.
+
+**History (`history.cclog`)**
+
+- **`version_minor` goes up for additions an older reader can skip**: a new sensor or unit code, or a use for bytes that are reserved today. An older program keeps reading and writing the file, and shows a sensor it does not know as `unknown` in the CSV.
+- **`version_major` goes up when the layout changes.** A program never writes into a file of a major version it does not know: it keeps the file as `history.bad-<number>` and starts a new history, so nothing is destroyed by installing an older or a newer version by mistake.
+- **A version that raises `version_major` ships with the conversion** of the previous format, and the description of every format that was ever published stays in [LOG_FORMAT.md](LOG_FORMAT.md).
+- **Resizing is not a format change.** Changing the size keeps the newest records that fit, in the same format.
+- **The CSV export is the long-term copy.** Its columns are documented in [LOG_FORMAT.md](LOG_FORMAT.md); a new column is only ever added at the end.
+
 ## Known limitations
 
 - **CPU temperature** depends on the PawnIO driver and on administrator rights ([section above](#cpu-temperature)), and only reads Intel processors. Tested on a Xeon E5-2690 v3.

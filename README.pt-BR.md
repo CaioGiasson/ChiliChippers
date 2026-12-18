@@ -287,6 +287,24 @@ Enquanto a versão começar com `0.`, o programa está em desenvolvimento inicia
 
 Cada versão tem uma etiqueta no Git (`v0.1.0`), um [Release](https://github.com/CaioGiasson/ChiliChippers/releases) com o executável compilado pelo GitHub Actions e o SHA-256, e uma entrada no [CHANGELOG.md](CHANGELOG.md).
 
+### Compatibilidade de configuração e histórico
+
+Os dois arquivos têm um número de versão próprio, separado do número do programa: `schema_version` no `chilichippers.toml` e `version_major.version_minor` no cabeçalho do `history.cclog`. Os dois estão na primeira versão (`1` e `1.0`), então nenhuma conversão foi necessária até agora e não existe código de conversão. Estas são as regras que o programa segue hoje e que as próximas versões vão manter.
+
+**Configuração (`chilichippers.toml`)**
+
+- **Opção nova não muda o esquema.** Ela chega como chave opcional, com valor padrão. Um arquivo escrito por uma versão mais antiga funciona em uma mais nova (chave ausente recebe o padrão), e um arquivo escrito por uma versão mais nova funciona em uma mais antiga (chave desconhecida é ignorada). Uma ressalva: o **Aplicar** reescreve o arquivo com as chaves que aquela versão conhece, então voltar para uma versão antiga e clicar em **Aplicar** descarta as opções mais novas.
+- **Mudança que remove uma chave ou altera o significado dela sobe o `schema_version`**, e com ele a versão MAIOR do programa. A versão que faz a mudança converte o arquivo na primeira execução e guarda o original ao lado, como `chilichippers.toml.v<número antigo>`.
+- **Um programa mais antigo que encontra um `schema_version` mais novo não tenta adivinhar.** Ele roda com os padrões, avisa na dica da bandeja e não mexe no arquivo, exatamente como faz com um arquivo que não consegue ler. O arquivo só é substituído se você clicar em **Aplicar**.
+
+**Histórico (`history.cclog`)**
+
+- **`version_minor` sobe em acréscimos que um leitor mais antigo pode pular**: um código novo de sensor ou de unidade, ou um uso para bytes hoje reservados. Um programa mais antigo continua lendo e gravando o arquivo, e mostra como `unknown` no CSV o sensor que não conhece.
+- **`version_major` sobe quando o layout muda.** Um programa nunca grava em um arquivo de versão maior que ele não conhece: guarda o arquivo como `history.bad-<número>` e começa um histórico novo, então nada é destruído por instalar uma versão mais antiga ou mais nova por engano.
+- **A versão que sobe o `version_major` traz a conversão** do formato anterior, e a descrição de todo formato já publicado continua em [LOG_FORMAT.md](LOG_FORMAT.md).
+- **Redimensionar não é mudança de formato.** Mudar o tamanho mantém os registros mais novos que couberem, no mesmo formato.
+- **A exportação CSV é a cópia de longo prazo.** As colunas estão documentadas em [LOG_FORMAT.md](LOG_FORMAT.md); coluna nova só entra no fim.
+
 ## Limitações conhecidas
 
 - **Temperatura da CPU** depende do driver PawnIO e de administrador ([seção acima](#temperatura-da-cpu)), e só lê processadores Intel. Testada em um Xeon E5-2690 v3.
