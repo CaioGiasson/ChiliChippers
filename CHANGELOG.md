@@ -23,7 +23,7 @@ Mudanças que já estão na `main` e entram na próxima versão.
 
 ### Espiadinha
 
-- As linhas podem ser arrastadas com o mouse para mudar a ordem, que fica gravada em `[peek] order` do `chilichippers.toml`. Um clique sem arrastar continua fechando a espiadinha, e o botão **Ordem alfabética** desfaz a ordem escolhida.
+- As linhas podem ser arrastadas com o mouse para mudar a ordem, que fica gravada em `[peek] order` do `chilichippers.toml`. Um clique sem arrastar continua fechando a espiadinha, e o botão **Ordem alfabética** desfaz a ordem escolhida. Uma linha que não está na tela na hora do arrasto (disco removido, sensor ainda sem leitura) mantém a posição gravada. O arrasto termina sozinho se o botão for solto fora do alcance do programa ou se a espiadinha for fechada pelo atalho.
 
 ## 0.1.2 (18/12/2026)
 

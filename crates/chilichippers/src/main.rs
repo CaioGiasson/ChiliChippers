@@ -40,7 +40,7 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreateIconFromResourceEx, CreatePopupMenu,
-    CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
+    CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
     GetMessageW, GetSystemMetrics, IsDialogMessageW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, ASFW_ANY, HICON,
     LR_DEFAULTCOLOR, MF_SEPARATOR, MF_STRING, MSG, MSGFLT_ALLOW, SM_CXSMICON, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE,
@@ -192,14 +192,15 @@ fn parse_period(options: &[String]) -> Option<RangeInclusive<u32>> {
     (from <= to).then_some(from..=to)
 }
 
-/// Grava só a ordem das linhas da espiadinha. Arquivo ausente ou que o programa não soube ler fica como está.
-pub(crate) fn save_peek_order(order: &[String]) {
+/// Grava só a ordem das linhas da espiadinha; `false` quando não gravou. Arquivo ausente ou que o programa não
+/// soube ler fica como está.
+pub(crate) fn save_peek_order(order: &[String]) -> bool {
     let file = cc_platform::data_dir().join(cc_platform::CONFIG_FILE);
     let Some(mut config) = std::fs::read_to_string(&file).ok().and_then(|text| Config::from_toml(&text).ok()) else {
-        return;
+        return false;
     };
     config.peek.order = order.to_vec();
-    let _ = std::fs::write(&file, config.to_toml());
+    std::fs::write(&file, config.to_toml()).is_ok()
 }
 
 pub(crate) fn start_sampler() {
@@ -533,8 +534,9 @@ fn tray_data(window: HWND) -> NOTIFYICONDATAW {
 /// # Safety
 /// `window` precisa ser a janela da bandeja, viva.
 unsafe fn add_tray_icon(window: HWND) -> bool {
-    // SAFETY: `data` é local, tem `cbSize` preenchido e vive até o fim das duas chamadas; `szTip` termina em NUL
-    // (ver `set_tip`) e `hIcon` é nulo ou um ícone recém-criado; `window` é garantido por quem chama.
+    // SAFETY: `data` é local, tem `cbSize` preenchido e vive até o fim das chamadas; `szTip` termina em NUL
+    // (ver `set_tip`) e `hIcon` é nulo ou um ícone recém-criado, destruído aqui mesmo depois de o shell ter
+    // guardado a própria cópia; `window` é garantido por quem chama.
     unsafe {
         let mut data = tray_data(window);
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
@@ -545,6 +547,7 @@ unsafe fn add_tray_icon(window: HWND) -> bool {
         let shown = Shell_NotifyIconW(NIM_ADD, &data) != 0 || Shell_NotifyIconW(NIM_MODIFY, &data) != 0;
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIconW(NIM_SETVERSION, &data);
+        DestroyIcon(data.hIcon);
         shown
     }
 }
@@ -626,6 +629,27 @@ pub(crate) fn load_icon(size: i32) -> HICON {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_period_comes_from_whole_local_days() {
+        let period = |options: &[&str]| parse_period(&options.iter().map(|o| o.to_string()).collect::<Vec<_>>());
+        assert_eq!(period(&[]), Some(0..=u32::MAX));
+        let day = period(&["--from", "2026-06-15", "--to", "2026-06-15"]).unwrap();
+        assert_eq!(day.end() - day.start(), 86_399);
+        assert_eq!(period(&["--to", "2026-06-15"]), Some(0..=*day.end()));
+        for refused in [
+            &["--from"][..],
+            &["--since", "2026-06-15"],
+            &["--from", "ontem"],
+            &["--from", "2026-13-01"],
+            &["--from", "2026-02-30"],
+            &["--from", "1969-12-30"],
+            &["--from", "2026-06-15-01"],
+            &["--from", "2026-06-16", "--to", "2026-06-15"],
+        ] {
+            assert_eq!(period(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn log_recovery_keeps_the_invalid_config_warning() {

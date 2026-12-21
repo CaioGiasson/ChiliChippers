@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowRect, IsWindowVisible, LoadCursorW,
     RegisterClassW, SetWindowPos, ShowWindow, HWND_TOPMOST, IDC_ARROW, MB_ICONWARNING, SWP_NOACTIVATE,
-    SWP_SHOWWINDOW, SW_HIDE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    SWP_SHOWWINDOW, SW_HIDE, WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
 };
 
@@ -32,6 +32,8 @@ const PEEK_BACKGROUND: u32 = 0x0000_0000;
 const PEEK_TEXT: u32 = 0x00CC_CCCC;
 /// Fundo da linha que está sendo arrastada.
 const PEEK_DRAG_ROW: u32 = 0x0050_3A1E;
+/// Bit de `wParam` das mensagens de mouse: o botão esquerdo está apertado.
+const MK_LBUTTON: WPARAM = 1;
 const ALERT_BACKGROUND: u32 = 0x001E_26B3;
 const ALERT_TEXT: u32 = 0x00FF_FFFF;
 const ALERT_FONT_SIZE: u32 = 11;
@@ -179,6 +181,21 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 }
                 0
             }
+            // A captura foi para outra janela (tela de bloqueio, confirmação do Windows): o arrasto acabou.
+            WM_CAPTURECHANGED => {
+                if end_drag().is_some() {
+                    refresh_peek();
+                }
+                0
+            }
+            // O botão foi solto sem a mensagem chegar aqui: encerra em vez de seguir reordenando.
+            WM_MOUSEMOVE if wparam & MK_LBUTTON == 0 => {
+                if end_drag().is_some() {
+                    ReleaseCapture();
+                    refresh_peek();
+                }
+                0
+            }
             WM_MOUSEMOVE => {
                 let moved = STATE.with(|s| {
                     let mut state = s.borrow_mut();
@@ -191,7 +208,8 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                     let key = state.peek_keys.remove(drag.row);
                     state.peek_keys.insert(target, key);
                     *drag = Drag { row: target, moved: true };
-                    state.peek_config.as_mut()?.peek.order = state.peek_keys.clone();
+                    let config = state.peek_config.as_mut()?;
+                    config.peek.order = merged_order(&state.peek_keys, &config.peek.order);
                     Some(())
                 });
                 if moved.is_some() {
@@ -200,11 +218,10 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 0
             }
             WM_LBUTTONUP => {
-                match STATE.with(|s| s.borrow_mut().drag.take()) {
+                match end_drag() {
                     Some(drag) => {
                         ReleaseCapture();
                         if drag.moved {
-                            crate::save_peek_order(&STATE.with(|s| s.borrow().peek_keys.clone()));
                             refresh_peek();
                         } else {
                             ShowWindow(window, SW_HIDE);
@@ -365,7 +382,8 @@ fn row_at(line_height: i32, rows: usize, y: i32) -> Option<usize> {
     Some((((y - scaled(PADDING)).max(0) / line_height) as usize).min(rows - 1))
 }
 
-/// Chave de uma linha em `[peek] order`: o sensor e, quando há mais de uma instância dele, a instância.
+/// Chave de uma linha em `[peek] order`: o sensor e, quando ele identifica instâncias (núcleo, disco, GPU), a
+/// instância, mesmo havendo uma só.
 fn row_key(kind: SensorKind, instance: &[u8; 16]) -> String {
     if instance.iter().all(|&byte| byte == 0) {
         return kind.name().to_string();
@@ -377,6 +395,28 @@ fn row_key(kind: SensorKind, instance: &[u8; 16]) -> String {
 /// Põe na frente, na ordem de `order`, as linhas que estão nela; as outras ficam depois, como chegaram.
 fn apply_order<T>(rows: &mut [T], order: &[String], key: impl Fn(&T) -> &str) {
     rows.sort_by_key(|row| order.iter().position(|saved| saved == key(row)).unwrap_or(usize::MAX));
+}
+
+/// As chaves na tela seguidas das salvas que não estão nela: uma linha ausente agora (disco removido, sensor
+/// ainda sem leitura) continua na ordem gravada.
+fn merged_order(shown: &[String], saved: &[String]) -> Vec<String> {
+    let mut order = shown.to_vec();
+    order.extend(saved.iter().filter(|key| !shown.contains(key)).cloned());
+    order
+}
+
+/// Encerra o arrasto em curso, se houver, e grava a ordem quando alguma linha mudou de lugar. Devolve o arrasto
+/// encerrado. Não mexe na captura do mouse nem na janela.
+fn end_drag() -> Option<Drag> {
+    let (drag, order) = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let order = state.peek_config.as_ref().map(|config| config.peek.order.clone()).unwrap_or_default();
+        (state.drag.take(), order)
+    });
+    if drag.is_some_and(|drag| drag.moved) {
+        crate::save_peek_order(&order);
+    }
+    drag
 }
 
 /// Chave e texto de cada linha; sem leituras, nenhuma chave e uma linha de aviso.
@@ -449,6 +489,12 @@ pub fn toggle_peek(config: &Config) {
 }
 
 pub fn hide_peek() {
+    // Escondida no meio de um arrasto, a janela ficaria com o mouse e reapareceria no movimento seguinte.
+    if end_drag().is_some() {
+        // SAFETY: `ReleaseCapture` não recebe parâmetro; a mensagem que ele despacha encontra o arrasto já
+        // encerrado e o estado sem empréstimo.
+        unsafe { ReleaseCapture() };
+    }
     let window = STATE.with(|s| s.borrow().peek.window);
     if !window.is_null() {
         // SAFETY: a janela vem do `thread_local`, logo foi criada por esta thread; só o handle é passado.
@@ -594,6 +640,15 @@ mod tests {
         assert_eq!(rows, ["ram_used", "battery", "cpu_total", "gpu_temp"]);
         apply_order(&mut rows, &[], |row| row);
         assert_eq!(rows, ["ram_used", "battery", "cpu_total", "gpu_temp"]);
+    }
+
+    #[test]
+    fn rows_missing_from_the_screen_stay_in_the_saved_order() {
+        let key = |name: &str| name.to_string();
+        let shown = [key("ram_used"), key("cpu_total")];
+        let saved = [key("cpu_total"), key("volume_used:aa"), key("ram_used"), key("battery")];
+        assert_eq!(merged_order(&shown, &saved), ["ram_used", "cpu_total", "volume_used:aa", "battery"]);
+        assert_eq!(merged_order(&shown, &[]), shown);
     }
 
     #[test]

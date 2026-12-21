@@ -44,8 +44,9 @@ pub struct PeekConfig {
     /// 0 = monitor principal; 1, 2... = na ordem em que o Windows os enumera.
     pub monitor: u32,
     pub font_size: u32,
-    /// Ordem das linhas que o usuário arrastou: `sensor` ou `sensor:instância`. As linhas fora
-    /// desta lista vêm depois, em ordem alfabética.
+    /// Ordem das linhas que o usuário arrastou: `sensor`, ou `sensor:instância` nos sensores que
+    /// identificam instâncias (núcleo, disco, GPU). As linhas fora desta lista vêm depois, em
+    /// ordem alfabética.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
 }

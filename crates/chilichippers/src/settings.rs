@@ -155,7 +155,8 @@ pub fn show(status: Option<String>) {
     // SAFETY: a janela existente vem do `thread_local` desta thread e é zerada no `WM_DESTROY`; a nova é conferida
     // contra nulo antes de receber os controles. As strings (`w!`, `wide`) terminam em NUL e vivem até o fim de
     // cada chamada; `WNDCLASSW` e `NONCLIENTMETRICSW` zeradas são válidas, e a segunda vai com `cbSize` igual ao
-    // tamanho do buffer passado.
+    // tamanho do buffer passado. Os dois pincéis criados aqui são apagados no `WM_DESTROY`; a data inicial do
+    // período é local e vive até o fim do `SendMessageW` do `DTM_SETSYSTEMTIME`, que é síncrono e a copia.
     unsafe {
         let existing = window();
         if !existing.is_null() {
@@ -300,8 +301,11 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                     ID_EXPORT_BINARY => export(window, false),
                     ID_PEEK_RESET => {
                         overlay::hide_peek();
-                        crate::save_peek_order(&[]);
-                        announce(window, Tone::Done, tr(crate::lang(), Msg::PeekOrderReset));
+                        let (tone, msg) = match crate::save_peek_order(&[]) {
+                            true => (Tone::Done, Msg::PeekOrderReset),
+                            false => (Tone::Failed, Msg::ErrSave),
+                        };
+                        announce(window, tone, tr(crate::lang(), msg));
                     }
                     ID_TEST => {
                         // Usa o que está na tela, mesmo sem salvar; com erro no formulário, o que está salvo.
@@ -867,9 +871,11 @@ unsafe fn browse(window: HWND) {
 /// `window` precisa ser a janela de configurações viva, na thread que a criou.
 unsafe fn export(window: HWND, csv: bool) {
     let lang = crate::lang();
-    // SAFETY: repassa a `export_period` e `announce` o mesmo `window`, garantido por quem chama.
-    let Some(period) = (unsafe { export_period(window) }) else {
-        // SAFETY: idem.
+    // O período só vale para o CSV: a cópia binária leva o arquivo inteiro e não depende das datas.
+    // SAFETY: repassa a `export_period` o mesmo `window`, garantido por quem chama.
+    let period = if csv { unsafe { export_period(window) } } else { Some(cc_core::export::WHOLE_HISTORY) };
+    let Some(period) = period else {
+        // SAFETY: repassa a `announce` o mesmo `window`, garantido por quem chama.
         return unsafe { announce(window, Tone::Failed, tr(lang, Msg::ErrPeriod)) };
     };
     let (filter, extension, name) = if csv {
@@ -925,15 +931,21 @@ unsafe fn export_period(window: HWND) -> Option<RangeInclusive<u32>> {
     let day = |id: i32, end: bool| -> Option<Option<u32>> {
         // SAFETY: `SYSTEMTIME` só tem inteiros, então zerada é válida.
         let mut date: SYSTEMTIME = unsafe { mem::zeroed() };
-        // SAFETY: `date` é local e vive até o fim do `SendMessageW`, que é síncrono; `window` é garantido por quem
-        // chama, e com controle inexistente a chamada devolve zero sem escrever.
+        // SAFETY: `date` é local e vive até o fim do `SendMessageW`, que é síncrono e escreve no máximo um
+        // `SYSTEMTIME`; `window` é garantido por quem chama. Com controle inexistente a chamada devolve zero, que
+        // é `GDT_VALID`, sem escrever: a data zerada cai no limite de 1970 logo abaixo.
         let state = unsafe {
             SendMessageW(GetDlgItem(window, id), DTM_GETSYSTEMTIME, 0, &mut date as *mut SYSTEMTIME as LPARAM)
         };
         if state != GDT_VALID as LRESULT {
             return Some(None);
         }
-        crate::local_day(date.wYear, date.wMonth, date.wDay, end).map(Some)
+        // O histórico só guarda de 1970 a 2106: uma data fora disso vale como o limite daquele lado.
+        match date.wYear {
+            ..1970 => Some(Some(0)),
+            2106.. => Some(Some(u32::MAX)),
+            _ => crate::local_day(date.wYear, date.wMonth, date.wDay, end).map(Some),
+        }
     };
     let from = day(ID_EXPORT_FROM, false)?.unwrap_or(0);
     let to = day(ID_EXPORT_TO, true)?.unwrap_or(u32::MAX);
@@ -1108,6 +1120,9 @@ unsafe fn apply(window: HWND) {
 
         // Com a amostragem parada ninguém mais tem o log aberto.
         overlay::hide_peek();
+        // As confirmações acima rodam o laço de mensagens: uma ordem arrastada na espiadinha nesse meio tempo já
+        // está no arquivo e não pode ser trocada pela que foi lida antes delas.
+        form.config.peek.order = crate::load_config().peek.order;
         crate::stop_sampler();
         let mut failure = None;
         if form.location != roots.current() && roots.relocate(&form.location).is_err() {

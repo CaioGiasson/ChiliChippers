@@ -246,7 +246,7 @@ The choices that shaped the program, each with its reason and, where there is on
 - **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, downloads the installer into a folder created for that download, checks its SHA-256 and keeps the file locked from that check until Windows starts it, so that another program cannot swap it in between.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
 - **Automated checks and releases.** Every change goes through clippy, the tests and the integration script on GitHub Actions, and every version is built there, with a provenance attestation.
-- **Tested at three levels.** 85 automated tests in the code: 84 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 84 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 72 checks, from the first run to a history file that cannot be opened.
+- **Tested at three levels.** 87 automated tests in the code: 86 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 86 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 72 checks, from the first run to a history file that cannot be opened.
 
 ### How the code is organized
 
@@ -324,7 +324,7 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (84 tests, about 20 seconds after the build):
+To run the automated tests (86 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace
