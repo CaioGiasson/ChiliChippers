@@ -1,6 +1,7 @@
 //! Exportação do log binário para CSV.
 
 use std::io::{self, Write};
+use std::ops::RangeInclusive;
 
 use cc_logfmt::{Channel, LogFile, EVENT_CHANNEL};
 
@@ -55,10 +56,15 @@ fn quoted(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "\"\""))
 }
 
-/// Escreve todos os registros válidos, do mais antigo ao mais novo. Devolve quantos.
-pub fn write_csv(log: &mut LogFile, mut out: impl Write) -> io::Result<usize> {
+/// O histórico inteiro, para quem não quer limitar a exportação.
+pub const WHOLE_HISTORY: RangeInclusive<u32> = 0..=u32::MAX;
+
+/// Escreve os registros válidos cujo horário (segundos Unix) cai em `period`, do mais antigo ao
+/// mais novo. Devolve quantos.
+pub fn write_csv(log: &mut LogFile, mut out: impl Write, period: RangeInclusive<u32>) -> io::Result<usize> {
     let channels: Vec<Channel> = log.channels().to_vec();
-    let records = log.records().map_err(|e| io::Error::other(e.to_string()))?;
+    let mut records = log.records().map_err(|e| io::Error::other(e.to_string()))?;
+    records.retain(|r| period.contains(&r.ts_unix_s));
     writeln!(out, "{CSV_HEADER}")?;
     for r in &records {
         let time = iso_utc(r.ts_unix_s as u64);
@@ -114,7 +120,11 @@ mod tests {
         log.append(&[(0, EVENT_CHANNEL, 1.0), (60, cpu, 12.5), (120, cpu, f32::NAN), (130, alert, 95.0)]).unwrap();
 
         let mut csv = Vec::new();
-        assert_eq!(write_csv(&mut log, &mut csv).unwrap(), 4);
+        assert_eq!(write_csv(&mut log, &mut csv, WHOLE_HISTORY).unwrap(), 4);
+        let mut part = Vec::new();
+        assert_eq!(write_csv(&mut log, &mut part, 60..=120).unwrap(), 2);
+        let mut none = Vec::new();
+        assert_eq!(write_csv(&mut log, &mut none, 131..=u32::MAX).unwrap(), 0);
         drop(log);
         let _ = std::fs::remove_file(&path);
         let lines: Vec<&str> = std::str::from_utf8(&csv).unwrap().lines().collect();
@@ -128,5 +138,8 @@ mod tests {
                 "1970-01-01T00:02:10Z,130,alert,cpu_total,\"CPU > 90\",alert_raised,0,%,95",
             ]
         );
+        let part: Vec<&str> = std::str::from_utf8(&part).unwrap().lines().collect();
+        assert_eq!(part, [lines[0], lines[2], lines[3]]);
+        assert_eq!(std::str::from_utf8(&none).unwrap().lines().collect::<Vec<_>>(), [CSV_HEADER]);
     }
 }

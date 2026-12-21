@@ -44,6 +44,10 @@ pub struct PeekConfig {
     /// 0 = monitor principal; 1, 2... = na ordem em que o Windows os enumera.
     pub monitor: u32,
     pub font_size: u32,
+    /// Ordem das linhas que o usuário arrastou: `sensor` ou `sensor:instância`. As linhas fora
+    /// desta lista vêm depois, em ordem alfabética.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -58,7 +62,7 @@ pub enum Corner {
 
 impl Default for PeekConfig {
     fn default() -> PeekConfig {
-        PeekConfig { hotkey_modifiers: 0, hotkey_key: 0, corner: Corner::BottomRight, monitor: 0, font_size: 14 }
+        PeekConfig { hotkey_modifiers: 0, hotkey_key: 0, corner: Corner::BottomRight, monitor: 0, font_size: 14, order: Vec::new() }
     }
 }
 

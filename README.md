@@ -171,6 +171,8 @@ Values use the unit shown on the row: %, °C, MHz, MiB (memory), MiB/s (disk) or
 
 On the **Peek** tab, click the shortcut field and press the combination you want (for example Ctrl+Alt+P). Choose the corner, monitor and font size, and use **Test** to see the result right away. The sensors that appear are the ones checked in the **Peek** column of the **Sensors** tab.
 
+Rows come in alphabetical order. To change it, hold a row of the peek overlay itself with the mouse and drag it up or down: the order is saved. A click without dragging closes the overlay, and the **Alphabetical order** button on the tab undoes the chosen order.
+
 ### CPU temperature
 
 This is the only sensor that does not work on its own. Windows only gives the processor temperature to a driver installed in the system kernel, and ChiliChippers has no driver of its own (that requires a company and a paid certificate). It uses [PawnIO](https://pawnio.eu), an open source driver maintained by someone else, the same one used by LibreHardwareMonitor and FanControl.
@@ -200,13 +202,21 @@ By default in `%APPDATA%\ChiliChippers` (paste that into the File Explorer addre
 
 On the **General** tab you can switch to a folder of your own or to portable mode, in which both files sit next to the `.exe` (useful on a USB drive).
 
+### Exporting the history
+
+On the **General** tab, choose the CSV period in the two date fields and click **Export history as CSV**. The suggested period is the last week. Each date has a checkbox: unchecked, that end stays open (both unchecked export everything). Days follow the computer's clock and are included whole, from the first to the last. The status line shows how many records were written. The copy of the binary file is always the whole history.
+
 ### Exporting from the command line
 
 ```powershell
 .\chilichippers.exe --export-csv history.csv
 ```
 
-It works whether the program is running or not. The exit code is 0 when the file was written and 1 when the history could not be read or the destination could not be created.
+```powershell
+.\chilichippers.exe --export-csv december.csv --from 2026-12-01 --to 2026-12-31
+```
+
+`--from` and `--to` are optional and take a `YYYY-MM-DD` date, in the computer's local time; without them, the whole history is exported. It works whether the program is running or not. The exit code is 0 when the file was written and 1 when the history could not be read, the destination could not be created or the period is invalid.
 
 ### When the history cannot be written
 
@@ -236,7 +246,7 @@ The choices that shaped the program, each with its reason and, where there is on
 - **Third-party driver only with consent.** The only sensor that depends on a kernel driver ships turned off, explains the risks before it is turned on, downloads the installer into a folder created for that download, checks its SHA-256 and keeps the file locked from that check until Windows starts it, so that another program cannot swap it in between.
 - **Every `unsafe` block justified.** Calling the Windows API requires `unsafe`; each block has a `SAFETY` comment stating the condition that makes it correct, and clippy rejects a block without one.
 - **Automated checks and releases.** Every change goes through clippy, the tests and the integration script on GitHub Actions, and every version is built there, with a provenance attestation.
-- **Tested at three levels.** 82 automated tests in the code: 81 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 81 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 66 checks, from the first run to a history file that cannot be opened.
+- **Tested at three levels.** 85 automated tests in the code: 84 run with `cargo test`, and one, which downloads a file from the internet, only runs on request. Nine of the 84 feed the history reader and the settings reader with damaged files and out-of-range values produced by a fixed-seed generator. On top of that, [a script drives the real executable](tests/windows/README.md) through 16 scenarios and 72 checks, from the first run to a history file that cannot be opened.
 
 ### How the code is organized
 
@@ -314,7 +324,7 @@ If something goes wrong:
 - *"linker `link.exe` not found"*: the tools from step 2 were not fully installed. Run the command from step 2 again.
 - *"rc.exe not found" warning*: the program builds and works, it just has no icon in File Explorer.
 
-To run the automated tests (81 tests, about 20 seconds after the build):
+To run the automated tests (84 tests, about 20 seconds after the build):
 
 ```powershell
 cargo test --workspace

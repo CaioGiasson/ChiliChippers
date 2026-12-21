@@ -4,22 +4,30 @@
 //! filhos diretos da janela; trocar de aba é mostrar um grupo e esconder os outros.
 
 use std::cell::{Cell, RefCell};
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{mem, ptr};
 
 use cc_core::{AlertRule, Config, Corner, Direction, Method, SensorConfig, SensorKind, Unit};
 use cc_logfmt::{estimate_days, record_capacity_for, records_per_day, LogFile, DEFAULT_CATALOG_CAPACITY};
 use cc_platform::{Location, Roots, CONFIG_FILE, LOG_FILE};
 use windows_sys::core::{w, PCWSTR};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{CreateFontIndirectW, DeleteObject, HBRUSH, HFONT};
+use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, RECT, SYSTEMTIME, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    CreateFontIndirectW, CreateSolidBrush, DeleteObject, InvalidateRect, SetBkColor, SetTextColor, HBRUSH, HDC, HFONT,
+};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows_sys::Win32::UI::Controls::Dialogs::{
     GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
-use windows_sys::Win32::UI::Controls::{HOTKEY_CLASSW, NMHDR, TCIF_TEXT, TCITEMW, WC_TABCONTROLW};
+use windows_sys::Win32::UI::Controls::{
+    DATETIMEPICK_CLASSW, DTM_GETSYSTEMTIME, DTM_SETSYSTEMTIME, DTS_SHOWNONE, GDT_NONE, GDT_VALID, HOTKEY_CLASSW, NMHDR,
+    TCIF_TEXT, TCITEMW, WC_TABCONTROLW,
+};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::Shell::{
@@ -27,12 +35,12 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItem, GetSystemMetrics,
-    GetWindowTextLengthW, GetWindowTextW, LoadCursorW, MessageBoxW, RegisterClassW, SendMessageW,
+    GetWindowTextLengthW, GetWindowTextW, KillTimer, LoadCursorW, MessageBoxW, RegisterClassW, SendMessageW, SetTimer,
     SetForegroundWindow, SetWindowTextW, ShowWindow, SystemParametersInfoW, BM_GETCHECK, BM_SETCHECK,
     BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, CBN_SELCHANGE, CBS_DROPDOWNLIST, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL,
     CW_USEDEFAULT, ES_AUTOHSCROLL, ES_NUMBER, HMENU, ICON_BIG, ICON_SMALL, IDC_ARROW, IDNO, IDYES, MB_ICONWARNING,
     MB_YESNO, MB_YESNOCANCEL, NONCLIENTMETRICSW, SM_CXICON, SM_CXSMICON, SPI_GETNONCLIENTMETRICS, SW_HIDE, SW_RESTORE, SW_SHOW,
-    WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_NOTIFY, WM_SETFONT, WM_SETICON, WNDCLASSW, WS_CAPTION, WS_CHILD,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC, WM_DESTROY, WM_NOTIFY, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD,
     WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
     WS_VSCROLL,
 };
@@ -56,12 +64,15 @@ const ID_STATUS: i32 = 19;
 const ID_ESTIMATE: i32 = 20;
 const ID_EXPORT_CSV: i32 = 21;
 const ID_EXPORT_BINARY: i32 = 22;
+const ID_EXPORT_FROM: i32 = 23;
+const ID_EXPORT_TO: i32 = 24;
 const ID_TABS: i32 = 30;
 const ID_HOTKEY: i32 = 40;
 const ID_CORNER: i32 = 41;
 const ID_MONITOR: i32 = 42;
 const ID_FONT_SIZE: i32 = 43;
 const ID_TEST: i32 = 44;
+const ID_PEEK_RESET: i32 = 45;
 // Uma linha por sensor: base + índice em `SensorKind::ALL`, qualquer que seja a ordem na tela.
 const ID_ENABLE: i32 = 100;
 const ID_INSPECT: i32 = 200;
@@ -93,6 +104,15 @@ const BST_CHECKED: usize = 1;
 const EN_CHANGE: u32 = 0x0300;
 const TCM_INSERTITEMW: u32 = 0x133E;
 const TCM_GETCURSEL: u32 = 0x130B;
+const TCM_SETCURSEL: u32 = 0x130C;
+const SS_CENTER: u32 = 1;
+/// Temporizador que apaga o destaque verde da linha de status.
+const STATUS_TIMER: usize = 1;
+const STATUS_HIGHLIGHT_MS: u32 = 4000;
+// COLORREF é 0x00BBGGRR.
+const STATUS_OK_COLOR: u32 = 0x0032_7D2E;
+const STATUS_ERROR_COLOR: u32 = 0x001E_26B3;
+const STATUS_TEXT_COLOR: u32 = 0x00FF_FFFF;
 const TCN_SELCHANGE: u32 = -551i32 as u32;
 const HKM_SETHOTKEY: u32 = 0x0401;
 const HKM_GETHOTKEY: u32 = 0x0402;
@@ -107,11 +127,22 @@ const CORNERS: [Corner; 4] = [Corner::TopLeft, Corner::TopRight, Corner::BottomL
 
 static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
 
+/// Como a linha de status aparece: texto simples, faixa verde (deu certo) ou faixa vermelha (não deu).
+#[derive(Clone, Copy, PartialEq)]
+enum Tone {
+    Plain,
+    Done,
+    Failed,
+}
+
 thread_local! {
     static WINDOW: Cell<HWND> = const { Cell::new(ptr::null_mut()) };
     static FONT: Cell<HFONT> = const { Cell::new(ptr::null_mut()) };
     /// Os controles de cada aba.
     static PAGES: RefCell<Vec<Vec<HWND>>> = const { RefCell::new(Vec::new()) };
+    static TONE: Cell<Tone> = const { Cell::new(Tone::Plain) };
+    /// Pincéis das faixas verde e vermelha da linha de status.
+    static STATUS_BRUSHES: Cell<(HBRUSH, HBRUSH)> = const { Cell::new((ptr::null_mut(), ptr::null_mut())) };
 }
 
 /// A janela aberta, ou nulo. O laço de mensagens usa para a navegação por Tab.
@@ -180,9 +211,17 @@ pub fn show(status: Option<String>) {
         let font = CreateFontIndirectW(&metrics.lfMessageFont);
         FONT.with(|f| f.set(font));
         PAGES.with(|pages| *pages.borrow_mut() = vec![Vec::new(); PAGE_COUNT]);
+        TONE.with(|tone| tone.set(Tone::Plain));
+        STATUS_BRUSHES.with(|b| b.set((CreateSolidBrush(STATUS_OK_COLOR), CreateSolidBrush(STATUS_ERROR_COLOR))));
 
         build(&Builder { parent: window, font, dpi, page: Cell::new(None) }, lang);
         fill(window, lang);
+        // Período sugerido para o CSV: a última semana, sem data final.
+        if let Some(start) = week_ago() {
+            let start = &start as *const SYSTEMTIME as LPARAM;
+            SendMessageW(GetDlgItem(window, ID_EXPORT_FROM), DTM_SETSYSTEMTIME, GDT_VALID as WPARAM, start);
+        }
+        SendMessageW(GetDlgItem(window, ID_EXPORT_TO), DTM_SETSYSTEMTIME, GDT_NONE as WPARAM, 0);
         show_page(PAGE_GENERAL);
         if let Some(text) = status {
             set_text(window, ID_STATUS, &text);
@@ -192,14 +231,52 @@ pub fn show(status: Option<String>) {
     }
 }
 
-/// Item "Exportar" do menu da bandeja: abre a janela e já pergunta onde salvar.
+/// Item "Exportar" do menu da bandeja: abre a janela na aba Geral, onde ficam o período e os botões.
 pub fn export_from_menu() {
     show(None);
     let window = window();
     if !window.is_null() {
         // SAFETY: `window` acabou de sair do `thread_local` desta thread, que só guarda a janela de configurações
-        // enquanto ela está viva, e foi conferido contra nulo.
-        unsafe { export(window, true) };
+        // enquanto ela está viva, e foi conferido contra nulo; `TCM_SETCURSEL` leva só inteiros.
+        unsafe {
+            SendMessageW(GetDlgItem(window, ID_TABS), TCM_SETCURSEL, PAGE_GENERAL, 0);
+            show_page(PAGE_GENERAL);
+            update_estimate(window);
+            announce(window, Tone::Plain, tr(crate::lang(), Msg::ExportChoose));
+        }
+    }
+}
+
+/// Sete dias atrás, no horário local.
+fn week_ago() -> Option<SYSTEMTIME> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    // FILETIME conta intervalos de 100 ns desde 1601; 11.644.473.600 s separam 1601 de 1970.
+    let ticks = (now.saturating_sub(7 * 86_400) + 11_644_473_600) * 10_000_000;
+    let file = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    // SAFETY: `SYSTEMTIME` só tem inteiros, então zerada é válida.
+    let (mut utc, mut local): (SYSTEMTIME, SYSTEMTIME) = unsafe { (mem::zeroed(), mem::zeroed()) };
+    // SAFETY: os ponteiros apontam para structs locais vivas; o fuso nulo significa o do sistema.
+    let converted = unsafe {
+        FileTimeToSystemTime(&file, &mut utc) != 0 && SystemTimeToTzSpecificLocalTime(ptr::null(), &utc, &mut local) != 0
+    };
+    converted.then_some(local)
+}
+
+/// Escreve na linha de status com o destaque pedido. O verde some sozinho; o vermelho fica até o próximo aviso.
+///
+/// # Safety
+/// `window` precisa ser a janela de configurações viva, na thread que a criou.
+unsafe fn announce(window: HWND, tone: Tone, text: &str) {
+    // SAFETY: `window` é garantido por quem chama; o retângulo nulo do `InvalidateRect` significa o controle
+    // inteiro, e as chamadas de temporizador levam só o handle e inteiros.
+    unsafe {
+        TONE.with(|t| t.set(if text.is_empty() { Tone::Plain } else { tone }));
+        set_text(window, ID_STATUS, text);
+        InvalidateRect(GetDlgItem(window, ID_STATUS), ptr::null(), 1);
+        KillTimer(window, STATUS_TIMER);
+        if tone == Tone::Done {
+            SetTimer(window, STATUS_TIMER, STATUS_HIGHLIGHT_MS, None);
+        }
     }
 }
 
@@ -221,6 +298,11 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                     ID_BROWSE => browse(window),
                     ID_EXPORT_CSV => export(window, true),
                     ID_EXPORT_BINARY => export(window, false),
+                    ID_PEEK_RESET => {
+                        overlay::hide_peek();
+                        crate::save_peek_order(&[]);
+                        announce(window, Tone::Done, tr(crate::lang(), Msg::PeekOrderReset));
+                    }
                     ID_TEST => {
                         // Usa o que está na tela, mesmo sem salvar; com erro no formulário, o que está salvo.
                         let config = read_form(window, crate::load_config()).map_or_else(|_| crate::load_config(), |f| f.config);
@@ -246,6 +328,25 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 }
                 0
             }
+            // A linha de status com destaque: fundo verde ou vermelho e texto branco.
+            WM_CTLCOLORSTATIC
+                if TONE.with(Cell::get) != Tone::Plain && lparam as HWND == GetDlgItem(window, ID_STATUS) =>
+            {
+                let (done, failed) = STATUS_BRUSHES.with(Cell::get);
+                let (color, brush) = match TONE.with(Cell::get) {
+                    Tone::Failed => (STATUS_ERROR_COLOR, failed),
+                    _ => (STATUS_OK_COLOR, done),
+                };
+                SetTextColor(wparam as HDC, STATUS_TEXT_COLOR);
+                SetBkColor(wparam as HDC, color);
+                brush as LRESULT
+            }
+            WM_TIMER if wparam == STATUS_TIMER => {
+                KillTimer(window, STATUS_TIMER);
+                TONE.with(|tone| tone.set(Tone::Plain));
+                InvalidateRect(GetDlgItem(window, ID_STATUS), ptr::null(), 1);
+                0
+            }
             WM_CLOSE => {
                 DestroyWindow(window);
                 0
@@ -254,6 +355,9 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 WINDOW.with(|w| w.set(ptr::null_mut()));
                 PAGES.with(|pages| pages.borrow_mut().clear());
                 DeleteObject(FONT.with(|f| f.replace(ptr::null_mut())));
+                let (done, failed) = STATUS_BRUSHES.with(|b| b.replace((ptr::null_mut(), ptr::null_mut())));
+                DeleteObject(done);
+                DeleteObject(failed);
                 0
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
@@ -388,7 +492,7 @@ unsafe fn build(b: &Builder, lang: Lang) {
             let item = TCITEMW { mask: TCIF_TEXT, pszText: text.as_mut_ptr(), ..mem::zeroed() };
             SendMessageW(tabs, TCM_INSERTITEMW, index, &item as *const TCITEMW as LPARAM);
         }
-        b.label("", LEFT, 532, FULL, 36, ID_STATUS);
+        b.add(w!("STATIC"), "", SS_CENTER, 0, LEFT, 532, FULL, 36, ID_STATUS);
         b.button(t(Msg::Apply), BS_DEFPUSHBUTTON as u32, 444, 576, 88, ID_APPLY);
         b.button(t(Msg::Close), 0, 540, 576, 88, ID_CLOSE);
 
@@ -408,9 +512,14 @@ unsafe fn build(b: &Builder, lang: Lang) {
         b.edit(false, LEFT, 214, 518, ID_PATH);
         b.button(t(Msg::Browse), 0, 538, 212, 90, ID_BROWSE);
 
-        b.button(t(Msg::ExportCsv), 0, LEFT, 262, 250, ID_EXPORT_CSV);
-        b.button(t(Msg::ExportBinary), 0, 270, 262, 250, ID_EXPORT_BINARY);
-        b.label(t(Msg::ExportHint), LEFT, 298, FULL, 50, 0);
+        // Seletores de data com caixa de marcar: desmarcada, aquele lado do período fica em aberto.
+        b.label(t(Msg::ExportPeriod), LEFT, 265, 170, 18, 0);
+        b.add(DATETIMEPICK_CLASSW, "", WS_TABSTOP | DTS_SHOWNONE, 0, 186, 262, 130, 22, ID_EXPORT_FROM);
+        b.label(t(Msg::ExportTo), 326, 265, 30, 18, 0);
+        b.add(DATETIMEPICK_CLASSW, "", WS_TABSTOP | DTS_SHOWNONE, 0, 360, 262, 130, 22, ID_EXPORT_TO);
+        b.button(t(Msg::ExportCsv), 0, LEFT, 294, 250, ID_EXPORT_CSV);
+        b.button(t(Msg::ExportBinary), 0, 270, 294, 250, ID_EXPORT_BINARY);
+        b.label(t(Msg::ExportHint), LEFT, 330, FULL, 66, 0);
 
         // --------------------------------------------------------------- Sensores
         const INSPECT_X: i32 = 270;
@@ -485,7 +594,8 @@ unsafe fn build(b: &Builder, lang: Lang) {
         b.label(t(Msg::PeekFont), LEFT, 151, 300, 18, 0);
         b.edit(true, 320, 148, 60, ID_FONT_SIZE);
         b.button(t(Msg::PeekTest), 0, LEFT, 188, 120, ID_TEST);
-        b.label(t(Msg::PeekHint), LEFT, 228, FULL, 80, 0);
+        b.button(t(Msg::PeekResetOrder), 0, 140, 188, 180, ID_PEEK_RESET);
+        b.label(t(Msg::PeekHint), LEFT, 228, FULL, 110, 0);
     }
 }
 
@@ -757,6 +867,11 @@ unsafe fn browse(window: HWND) {
 /// `window` precisa ser a janela de configurações viva, na thread que a criou.
 unsafe fn export(window: HWND, csv: bool) {
     let lang = crate::lang();
+    // SAFETY: repassa a `export_period` e `announce` o mesmo `window`, garantido por quem chama.
+    let Some(period) = (unsafe { export_period(window) }) else {
+        // SAFETY: idem.
+        return unsafe { announce(window, Tone::Failed, tr(lang, Msg::ErrPeriod)) };
+    };
     let (filter, extension, name) = if csv {
         ("CSV (*.csv)\0*.csv\0\0", "csv", "chilichippers-history.csv")
     } else {
@@ -785,17 +900,44 @@ unsafe fn export(window: HWND, csv: bool) {
     let length = file.iter().position(|&c| c == 0).unwrap_or(file.len());
     let destination = PathBuf::from(String::from_utf16_lossy(&file[..length]));
     let exported = if csv {
-        crate::export_csv(&destination).is_ok()
+        crate::export_csv(&destination, period).ok().map(Some)
     } else {
-        std::fs::copy(cc_platform::data_dir().join(LOG_FILE), &destination).is_ok()
+        std::fs::copy(cc_platform::data_dir().join(LOG_FILE), &destination).ok().map(|_| None)
     };
-    let status = if exported {
-        format!("{} {}", tr(lang, Msg::Exported), destination.display())
-    } else {
-        tr(lang, Msg::ErrExport).to_string()
+    let (tone, status) = match exported {
+        Some(Some(records)) => {
+            let path = destination.display();
+            (Tone::Done, format!("{} {path} ({records} {})", tr(lang, Msg::Exported), tr(lang, Msg::ExportedRecords)))
+        }
+        Some(None) => (Tone::Done, format!("{} {}", tr(lang, Msg::Exported), destination.display())),
+        None => (Tone::Failed, tr(lang, Msg::ErrExport).to_string()),
     };
-    // SAFETY: repassa a `set_text` o mesmo `window`, garantido por quem chama.
-    unsafe { set_text(window, ID_STATUS, &status) };
+    // SAFETY: repassa a `announce` o mesmo `window`, garantido por quem chama.
+    unsafe { announce(window, tone, &status) };
+}
+
+/// Período escolhido para o CSV, em segundos Unix: do começo do primeiro dia ao fim do último, no horário
+/// local. Data desmarcada deixa aquele lado em aberto. `None` quando o início fica depois do fim.
+///
+/// # Safety
+/// `window` precisa ser a janela de configurações viva, na thread que a criou.
+unsafe fn export_period(window: HWND) -> Option<RangeInclusive<u32>> {
+    let day = |id: i32, end: bool| -> Option<Option<u32>> {
+        // SAFETY: `SYSTEMTIME` só tem inteiros, então zerada é válida.
+        let mut date: SYSTEMTIME = unsafe { mem::zeroed() };
+        // SAFETY: `date` é local e vive até o fim do `SendMessageW`, que é síncrono; `window` é garantido por quem
+        // chama, e com controle inexistente a chamada devolve zero sem escrever.
+        let state = unsafe {
+            SendMessageW(GetDlgItem(window, id), DTM_GETSYSTEMTIME, 0, &mut date as *mut SYSTEMTIME as LPARAM)
+        };
+        if state != GDT_VALID as LRESULT {
+            return Some(None);
+        }
+        crate::local_day(date.wYear, date.wMonth, date.wDay, end).map(Some)
+    };
+    let from = day(ID_EXPORT_FROM, false)?.unwrap_or(0);
+    let to = day(ID_EXPORT_TO, true)?.unwrap_or(u32::MAX);
+    (from <= to).then_some(from..=to)
 }
 
 /// O que o formulário pede, já validado.
@@ -936,7 +1078,7 @@ unsafe fn apply(window: HWND) {
         let lang = crate::lang();
         let mut form = match read_form(window, crate::load_config()) {
             Ok(form) => form,
-            Err(msg) => return set_text(window, ID_STATUS, tr(lang, msg)),
+            Err(msg) => return announce(window, Tone::Failed, tr(lang, msg)),
         };
         let adjusted = form.config.normalize();
         let reads_cpu_temp = |config: &Config| config.kind_settings().contains_key(&SensorKind::CpuTemp);
@@ -1004,10 +1146,16 @@ unsafe fn apply(window: HWND) {
         if !autostart_set {
             status = format!("{status} {}", tr(new_lang, Msg::ErrAutostart));
         }
+        let mut tone = if failure.is_none() && hotkey_free && autostart_set { Tone::Done } else { Tone::Failed };
         if failure.is_none() && wants_driver {
             match driver_step(window, new_lang) {
                 DriverStep::Restarting => return crate::quit(),
-                DriverStep::Note(note) => status = format!("{status} {}", tr(new_lang, note)),
+                DriverStep::Note(note) => {
+                    if matches!(note, Msg::ErrDownload | Msg::DriverPending) {
+                        tone = Tone::Failed;
+                    }
+                    status = format!("{status} {}", tr(new_lang, note));
+                }
                 DriverStep::Ready => {}
             }
         }
@@ -1016,10 +1164,14 @@ unsafe fn apply(window: HWND) {
             // Trocar de idioma recria a janela, que é a forma simples de refazer todos os textos.
             crate::set_lang(new_lang);
             DestroyWindow(window);
-            show(Some(status));
+            show(None);
+            let recreated = WINDOW.with(Cell::get);
+            if !recreated.is_null() {
+                announce(recreated, tone, &status);
+            }
         } else {
             fill(window, lang);
-            set_text(window, ID_STATUS, &status);
+            announce(window, tone, &status);
         }
     }
 }

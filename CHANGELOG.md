@@ -2,6 +2,29 @@
 
 Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/); o executável de cada uma fica na [página de Releases](https://github.com/CaioGiasson/ChiliChippers/releases).
 
+## Ainda não publicado
+
+Mudanças que já estão na `main` e entram na próxima versão.
+
+### Bandeja
+
+- Iniciado pelo Windows antes de a barra de tarefas existir (o que acontece ao sair da sessão e entrar de novo), o programa ficava rodando sem ícone. Agora ele insiste a cada 2 segundos, por até 5 minutos, até o ícone entrar.
+- Rodando como administrador, o programa não recebia o aviso do Explorer de que a barra de tarefas foi recriada, nem o pedido de uma segunda execução para abrir a janela: o Windows barra mensagens de programas comuns para programas elevados. As duas mensagens passaram a ser aceitas.
+
+### Exportação
+
+- O CSV pode ser limitado a um período. Na aba Geral há dois campos de data, com a última semana sugerida; na linha de comando, `--from AAAA-MM-DD` e `--to AAAA-MM-DD`. Sem período, sai o histórico inteiro, como antes.
+- A linha de status informa quantos registros foram exportados.
+- "Exportar histórico" no menu da bandeja abre a janela na aba Geral, para o período ser escolhido, em vez de perguntar direto onde salvar.
+
+### Janela de configurações
+
+- A linha de status ganha destaque: faixa verde quando a ação deu certo (some depois de 4 segundos; o texto fica) e faixa vermelha quando não deu.
+
+### Espiadinha
+
+- As linhas podem ser arrastadas com o mouse para mudar a ordem, que fica gravada em `[peek] order` do `chilichippers.toml`. Um clique sem arrastar continua fechando a espiadinha, e o botão **Ordem alfabética** desfaz a ordem escolhida.
+
 ## 0.1.2 (18/12/2026)
 
 Correções de robustez e de segurança. Nenhum sensor ou tela nova.

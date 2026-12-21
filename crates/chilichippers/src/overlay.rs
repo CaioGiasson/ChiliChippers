@@ -16,10 +16,11 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowRect, IsWindowVisible, LoadCursorW,
     RegisterClassW, SetWindowPos, ShowWindow, HWND_TOPMOST, IDC_ARROW, MB_ICONWARNING, SWP_NOACTIVATE,
-    SWP_SHOWWINDOW, SW_HIDE, WM_LBUTTONUP, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    SWP_SHOWWINDOW, SW_HIDE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
 };
 
@@ -29,6 +30,8 @@ use crate::wide;
 // COLORREF é 0x00BBGGRR.
 const PEEK_BACKGROUND: u32 = 0x0000_0000;
 const PEEK_TEXT: u32 = 0x00CC_CCCC;
+/// Fundo da linha que está sendo arrastada.
+const PEEK_DRAG_ROW: u32 = 0x0050_3A1E;
 const ALERT_BACKGROUND: u32 = 0x001E_26B3;
 const ALERT_TEXT: u32 = 0x00FF_FFFF;
 const ALERT_FONT_SIZE: u32 = 11;
@@ -44,12 +47,21 @@ struct Panel {
     font: HFONT,
     lines: Vec<String>,
     line_height: i32,
+    /// Linha desenhada com fundo de destaque.
+    highlight: Option<usize>,
 }
 
 impl Panel {
     const fn new() -> Panel {
-        Panel { window: ptr::null_mut(), font: ptr::null_mut(), lines: Vec::new(), line_height: 0 }
+        Panel { window: ptr::null_mut(), font: ptr::null_mut(), lines: Vec::new(), line_height: 0, highlight: None }
     }
+}
+
+/// Uma linha da espiadinha presa pelo mouse.
+#[derive(Clone, Copy)]
+struct Drag {
+    row: usize,
+    moved: bool,
 }
 
 struct ActiveAlert {
@@ -64,6 +76,9 @@ struct State {
     alert: Panel,
     /// A configuração com que a espiadinha foi aberta (posição, fonte, sensores).
     peek_config: Option<Config>,
+    /// Chave de cada linha da espiadinha, na ordem em que estão na tela; vazia sem leituras.
+    peek_keys: Vec<String>,
+    drag: Option<Drag>,
     active: Vec<ActiveAlert>,
     class_registered: bool,
 }
@@ -74,6 +89,8 @@ thread_local! {
             peek: Panel::new(),
             alert: Panel::new(),
             peek_config: None,
+            peek_keys: Vec::new(),
+            drag: None,
             active: Vec::new(),
             class_registered: false,
         })
@@ -149,8 +166,54 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 EndPaint(window, &paint);
                 0
             }
+            // Segurar uma linha da espiadinha e arrastar muda a ordem; o clique simples continua fechando.
+            WM_LBUTTONDOWN if window as isize == PEEK_WINDOW.load(Ordering::Relaxed) => {
+                let held = STATE.with(|s| {
+                    let mut state = s.borrow_mut();
+                    let row = row_at(state.peek.line_height, state.peek_keys.len(), pointer_y(lparam))?;
+                    (state.peek_keys.len() > 1).then(|| state.drag = Some(Drag { row, moved: false }))
+                });
+                if held.is_some() {
+                    SetCapture(window);
+                    refresh_peek();
+                }
+                0
+            }
+            WM_MOUSEMOVE => {
+                let moved = STATE.with(|s| {
+                    let mut state = s.borrow_mut();
+                    let state = &mut *state;
+                    let drag = state.drag.as_mut()?;
+                    let target = row_at(state.peek.line_height, state.peek_keys.len(), pointer_y(lparam))?;
+                    if target == drag.row || drag.row >= state.peek_keys.len() {
+                        return None;
+                    }
+                    let key = state.peek_keys.remove(drag.row);
+                    state.peek_keys.insert(target, key);
+                    *drag = Drag { row: target, moved: true };
+                    state.peek_config.as_mut()?.peek.order = state.peek_keys.clone();
+                    Some(())
+                });
+                if moved.is_some() {
+                    refresh_peek();
+                }
+                0
+            }
             WM_LBUTTONUP => {
-                ShowWindow(window, SW_HIDE);
+                match STATE.with(|s| s.borrow_mut().drag.take()) {
+                    Some(drag) => {
+                        ReleaseCapture();
+                        if drag.moved {
+                            crate::save_peek_order(&STATE.with(|s| s.borrow().peek_keys.clone()));
+                            refresh_peek();
+                        } else {
+                            ShowWindow(window, SW_HIDE);
+                        }
+                    }
+                    None => {
+                        ShowWindow(window, SW_HIDE);
+                    }
+                }
                 0
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
@@ -174,6 +237,13 @@ unsafe fn draw(window: HWND, dc: HDC, panel: &Panel, background: u32, text: u32)
         SetBkMode(dc, TRANSPARENT as i32);
         SetTextColor(dc, text);
         let padding = scaled(PADDING);
+        if let Some(row) = panel.highlight {
+            let top = padding + row as i32 * panel.line_height;
+            let band = RECT { left: 0, top, right: client.right, bottom: top + panel.line_height };
+            let brush = CreateSolidBrush(PEEK_DRAG_ROW);
+            FillRect(dc, &band, brush);
+            DeleteObject(brush);
+        }
         for (row, line) in panel.lines.iter().enumerate() {
             let line: Vec<u16> = line.encode_utf16().collect();
             TextOutW(dc, padding, padding + row as i32 * panel.line_height, line.as_ptr(), line.len() as i32);
@@ -281,20 +351,50 @@ fn visible(window: HWND) -> bool {
 
 // ---------------------------------------------------------------- espiadinha
 
-fn peek_lines(config: &Config) -> Vec<String> {
+/// Coordenada vertical do mouse numa mensagem de clique ou movimento: a palavra alta de `lParam`, com sinal
+/// (durante o arrasto o mouse pode estar acima da janela).
+fn pointer_y(lparam: LPARAM) -> i32 {
+    ((lparam >> 16) & 0xFFFF) as u16 as i16 as i32
+}
+
+/// Linha sob a altura `y` do painel; fora dele, a primeira ou a última.
+fn row_at(line_height: i32, rows: usize, y: i32) -> Option<usize> {
+    if line_height <= 0 || rows == 0 {
+        return None;
+    }
+    Some((((y - scaled(PADDING)).max(0) / line_height) as usize).min(rows - 1))
+}
+
+/// Chave de uma linha em `[peek] order`: o sensor e, quando há mais de uma instância dele, a instância.
+fn row_key(kind: SensorKind, instance: &[u8; 16]) -> String {
+    if instance.iter().all(|&byte| byte == 0) {
+        return kind.name().to_string();
+    }
+    let hex: String = instance.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{}:{hex}", kind.name())
+}
+
+/// Põe na frente, na ordem de `order`, as linhas que estão nela; as outras ficam depois, como chegaram.
+fn apply_order<T>(rows: &mut [T], order: &[String], key: impl Fn(&T) -> &str) {
+    rows.sort_by_key(|row| order.iter().position(|saved| saved == key(row)).unwrap_or(usize::MAX));
+}
+
+/// Chave e texto de cada linha; sem leituras, nenhuma chave e uma linha de aviso.
+fn peek_rows(config: &Config) -> (Vec<String>, Vec<String>) {
     let lang = crate::lang();
     let live: Vec<_> = crate::live_values().into_iter().filter(|sample| config.peeks(sample.kind)).collect();
-    let mut rows: Vec<(SensorKind, [u8; 16], String, String)> = live
+    let mut rows: Vec<(String, [u8; 16], String, String)> = live
         .iter()
         .map(|s| {
             // Sensor com uma única instância (uma GPU, um disco) dispensa o nome dela.
             let alone = live.iter().filter(|other| other.kind == s.kind).count() == 1;
             let instance = if alone { [0; 16] } else { s.instance };
-            (s.kind, s.instance, reading_name(lang, s.kind, &instance, &s.label), s.unit.format(s.value))
+            let name = reading_name(lang, s.kind, &instance, &s.label);
+            (row_key(s.kind, &s.instance), s.instance, name, s.unit.format(s.value))
         })
         .collect();
     if rows.is_empty() {
-        return vec![tr(lang, Msg::NoData).to_string()];
+        return (Vec::new(), vec![tr(lang, Msg::NoData).to_string()]);
     }
     // Ordem alfabética; número no fim do nome ("Core 10") ordena como número.
     rows.sort_by_cached_key(|row| {
@@ -303,9 +403,11 @@ fn peek_lines(config: &Config) -> Vec<String> {
         let number = name[stem.len()..].parse::<u64>().unwrap_or(0);
         (stem, number, row.1)
     });
+    apply_order(&mut rows, &config.peek.order, |row| &row.0);
     let name_width = rows.iter().map(|r| r.2.chars().count()).max().unwrap_or(0);
     let value_width = rows.iter().map(|r| r.3.chars().count()).max().unwrap_or(0);
-    rows.iter().map(|(_, _, name, value)| format!("{name:<name_width$}  {value:>value_width$}")).collect()
+    let lines = rows.iter().map(|(_, _, name, value)| format!("{name:<name_width$}  {value:>value_width$}")).collect();
+    (rows.into_iter().map(|row| row.0).collect(), lines)
 }
 
 /// Pode ser chamada de qualquer thread.
@@ -322,6 +424,7 @@ pub fn toggle_peek(config: &Config) {
     let (stale_window, stale_font) = STATE.with(|s| {
         let mut state = s.borrow_mut();
         state.peek_config = Some(config.clone());
+        state.drag = None;
         (mem::replace(&mut state.peek.window, ptr::null_mut()), mem::replace(&mut state.peek.font, ptr::null_mut()))
     });
     // Recriar a cada abertura garante que posição e fonte novas valham.
@@ -362,7 +465,10 @@ pub fn refresh_peek() {
         if state.peek.window.is_null() {
             return None;
         }
-        state.peek.lines = peek_lines(&config);
+        let (keys, lines) = peek_rows(&config);
+        state.peek.lines = lines;
+        state.peek.highlight = state.drag.map(|drag| drag.row.min(keys.len().saturating_sub(1)));
+        state.peek_keys = keys;
         // SAFETY: a janela acabou de ser conferida contra nulo e, como a fonte, foi criada por esta thread em
         // `toggle_peek`, que guarda as duas juntas no estado.
         let size = unsafe { measure(&mut state.peek) };
@@ -473,5 +579,39 @@ fn show_alerts() {
             // SAFETY: mesma janela do ramo acima; só o handle é passado.
             unsafe { ShowWindow(window, SW_HIDE) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dragged_rows_come_first_and_the_rest_keep_their_order() {
+        let mut rows = vec!["battery", "cpu_total", "gpu_temp", "ram_used"];
+        let order = ["ram_used".to_string(), "gone".to_string(), "battery".to_string()];
+        apply_order(&mut rows, &order, |row| row);
+        assert_eq!(rows, ["ram_used", "battery", "cpu_total", "gpu_temp"]);
+        apply_order(&mut rows, &[], |row| row);
+        assert_eq!(rows, ["ram_used", "battery", "cpu_total", "gpu_temp"]);
+    }
+
+    #[test]
+    fn row_keys_tell_instances_apart() {
+        assert_eq!(row_key(SensorKind::CpuTotal, &[0; 16]), "cpu_total");
+        let mut instance = [0; 16];
+        instance[0] = 0xC3;
+        assert_eq!(row_key(SensorKind::VolumeUsed, &instance), format!("volume_used:c3{}", "00".repeat(15)));
+    }
+
+    #[test]
+    fn pointer_maps_to_a_row_even_outside_the_panel() {
+        assert_eq!(row_at(0, 3, 10), None);
+        assert_eq!(row_at(20, 0, 10), None);
+        let padding = scaled(PADDING);
+        assert_eq!(row_at(20, 3, -50), Some(0));
+        assert_eq!(row_at(20, 3, padding + 25), Some(1));
+        assert_eq!(row_at(20, 3, padding + 500), Some(2));
+        assert_eq!(pointer_y(((-7i16 as u16 as isize) << 16) | 12), -7);
     }
 }

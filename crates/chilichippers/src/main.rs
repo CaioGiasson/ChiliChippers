@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufWriter};
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::Mutex;
@@ -21,13 +22,14 @@ use i18n::{tr, Lang, Msg};
 use sampler::{Notice, Sampler, Status};
 use windows_sys::core::w;
 use windows_sys::Win32::Foundation::{
-    GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM,
+    GetLastError, ERROR_ALREADY_EXISTS, FILETIME, HWND, LPARAM, LRESULT, POINT, SYSTEMTIME, WPARAM,
 };
 use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime};
 use windows_sys::Win32::UI::Controls::{
-    InitCommonControlsEx, ICC_HOTKEY_CLASS, ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
+    InitCommonControlsEx, ICC_DATE_CLASSES, ICC_HOTKEY_CLASS, ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
@@ -37,12 +39,13 @@ use windows_sys::Win32::UI::Shell::{
     NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW,
-    DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
-    GetSystemMetrics, IsDialogMessageW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
-    SetForegroundWindow, TrackPopupMenu, TranslateMessage, ASFW_ANY, HICON, LR_DEFAULTCOLOR, MF_SEPARATOR,
-    MF_STRING, MSG, SM_CXSMICON, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_ENDSESSION, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+    AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreateIconFromResourceEx, CreatePopupMenu,
+    CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
+    GetMessageW, GetSystemMetrics, IsDialogMessageW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, ASFW_ANY, HICON,
+    LR_DEFAULTCOLOR, MF_SEPARATOR, MF_STRING, MSG, MSGFLT_ALLOW, SM_CXSMICON, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE,
+    WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_NULL, WM_RBUTTONUP,
+    WM_TIMER, WNDCLASSW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -55,6 +58,11 @@ const WM_LIVE: u32 = WM_APP + 4;
 /// Há eventos de alerta em `ALERTS`.
 const WM_ALERT: u32 = WM_APP + 5;
 const TRAY_ICON_ID: u32 = 1;
+/// Temporizador que tenta de novo pôr o ícone na bandeja enquanto ela não existe (início do login).
+const TRAY_RETRY_TIMER: usize = 1;
+const TRAY_RETRY_MS: u32 = 2000;
+/// Cinco minutos de tentativas; depois disso só o aviso `TaskbarCreated` recoloca o ícone.
+const TRAY_RETRY_LIMIT: u32 = 150;
 const PEEK_HOTKEY_ID: i32 = 1;
 const MENU_EXIT: usize = 1;
 const MENU_SETTINGS: usize = 2;
@@ -73,6 +81,7 @@ const HOTKEYF_ALT: u32 = 4;
 static ICON_FILE: &[u8] = include_bytes!("../../../assets/chilichippers.ico");
 /// Mensagem que o Explorer difunde ao recriar a barra de tarefas.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
+static TRAY_RETRIES: AtomicU32 = AtomicU32::new(0);
 static STATUS: AtomicU32 = AtomicU32::new(STATUS_OK);
 static LANGUAGE: AtomicU32 = AtomicU32::new(0);
 /// `HWND` da janela oculta da bandeja, como inteiro.
@@ -127,11 +136,70 @@ pub(crate) fn live_counts() -> HashMap<SensorKind, u32> {
     counts
 }
 
-/// Exporta o histórico para CSV. Devolve quantos registros foram escritos.
-pub(crate) fn export_csv(destination: &Path) -> io::Result<usize> {
+/// Exporta para CSV os registros do período (segundos Unix). Devolve quantos foram escritos.
+pub(crate) fn export_csv(destination: &Path, period: RangeInclusive<u32>) -> io::Result<usize> {
     let source = cc_platform::data_dir().join(cc_platform::LOG_FILE);
     let mut log = LogFile::open(&source).map_err(|e| io::Error::other(e.to_string()))?;
-    cc_core::export::write_csv(&mut log, BufWriter::new(File::create(destination)?))
+    cc_core::export::write_csv(&mut log, BufWriter::new(File::create(destination)?), period)
+}
+
+/// Segundos Unix de um instante dado no horário local do computador.
+pub(crate) fn local_to_unix(local: &SYSTEMTIME) -> Option<u32> {
+    // SAFETY: `SYSTEMTIME` e `FILETIME` só têm inteiros, então zeradas são válidas.
+    let (mut utc, mut file): (SYSTEMTIME, FILETIME) = unsafe { (mem::zeroed(), mem::zeroed()) };
+    // SAFETY: os três ponteiros apontam para structs locais vivas; o fuso nulo significa o do sistema, e uma data
+    // impossível faz as chamadas falharem.
+    let converted = unsafe {
+        TzSpecificLocalTimeToSystemTime(ptr::null(), local, &mut utc) != 0 && SystemTimeToFileTime(&utc, &mut file) != 0
+    };
+    // FILETIME conta intervalos de 100 ns desde 1601; 11.644.473.600 s separam 1601 de 1970.
+    let seconds = (((file.dwHighDateTime as u64) << 32) | file.dwLowDateTime as u64) / 10_000_000;
+    converted.then(|| seconds.checked_sub(11_644_473_600)).flatten().and_then(|s| u32::try_from(s).ok())
+}
+
+/// Primeiro (`end = false`) ou último segundo de um dia do calendário local.
+pub(crate) fn local_day(year: u16, month: u16, day: u16, end: bool) -> Option<u32> {
+    // SAFETY: `SYSTEMTIME` só tem inteiros, então zerada é válida.
+    let mut local: SYSTEMTIME = unsafe { mem::zeroed() };
+    (local.wYear, local.wMonth, local.wDay) = (year, month, day);
+    if end {
+        (local.wHour, local.wMinute, local.wSecond) = (23, 59, 59);
+    }
+    local_to_unix(&local)
+}
+
+/// `AAAA-MM-DD` de `--from` e `--to`.
+fn parse_day(text: &str, end: bool) -> Option<u32> {
+    let mut parts = text.split('-').map(|part| part.parse::<u16>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() {
+        return None;
+    }
+    local_day(year, month, day, end)
+}
+
+/// Período pedido na linha de comando, depois de `--export-csv arquivo`: `--from` e `--to`, opcionais, em dias
+/// do horário local e inclusivos. `None` para argumento desconhecido, data inválida ou período vazio.
+fn parse_period(options: &[String]) -> Option<RangeInclusive<u32>> {
+    let (mut from, mut to) = (0, u32::MAX);
+    for pair in options.chunks(2) {
+        match pair {
+            [flag, day] if flag == "--from" => from = parse_day(day, false)?,
+            [flag, day] if flag == "--to" => to = parse_day(day, true)?,
+            _ => return None,
+        }
+    }
+    (from <= to).then_some(from..=to)
+}
+
+/// Grava só a ordem das linhas da espiadinha. Arquivo ausente ou que o programa não soube ler fica como está.
+pub(crate) fn save_peek_order(order: &[String]) {
+    let file = cc_platform::data_dir().join(cc_platform::CONFIG_FILE);
+    let Some(mut config) = std::fs::read_to_string(&file).ok().and_then(|text| Config::from_toml(&text).ok()) else {
+        return;
+    };
+    config.peek.order = order.to_vec();
+    let _ = std::fs::write(&file, config.to_toml());
 }
 
 pub(crate) fn start_sampler() {
@@ -235,11 +303,13 @@ fn tooltip() -> &'static str {
 }
 
 fn main() {
-    // `chilichippers.exe --export-csv arquivo.csv`: exporta e sai, sem ir para a bandeja.
+    // `chilichippers.exe --export-csv arquivo.csv [--from AAAA-MM-DD] [--to AAAA-MM-DD]`: exporta e sai, sem
+    // ir para a bandeja.
     let arguments: Vec<String> = std::env::args().collect();
-    if let [_, flag, destination] = arguments.as_slice() {
+    if let [_, flag, destination, options @ ..] = arguments.as_slice() {
         if flag == "--export-csv" {
-            std::process::exit(export_csv(Path::new(destination)).is_err() as i32);
+            let exported = parse_period(options).is_some_and(|period| export_csv(Path::new(destination), period).is_ok());
+            std::process::exit(!exported as i32);
         }
     }
 
@@ -287,7 +357,7 @@ fn main() {
         CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
         InitCommonControlsEx(&INITCOMMONCONTROLSEX {
             dwSize: mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-            dwICC: ICC_STANDARD_CLASSES | ICC_TAB_CLASSES | ICC_HOTKEY_CLASS,
+            dwICC: ICC_STANDARD_CLASSES | ICC_TAB_CLASSES | ICC_HOTKEY_CLASS | ICC_DATE_CLASSES,
         });
 
         let first_run = !cc_platform::data_dir().join(cc_platform::CONFIG_FILE).is_file();
@@ -332,7 +402,14 @@ fn main() {
             return;
         }
         TRAY_WINDOW.store(window as isize, Ordering::Relaxed);
-        add_tray_icon(window);
+        // Elevado, o programa não recebe mensagens de processos comuns: sem estas duas exceções, o aviso do
+        // Explorer de que a barra de tarefas foi criada e o pedido de uma segunda execução se perdem.
+        for allowed in [TASKBAR_CREATED.load(Ordering::Relaxed), WM_SHOW_SETTINGS] {
+            ChangeWindowMessageFilterEx(window, allowed, MSGFLT_ALLOW, ptr::null_mut());
+        }
+        if !add_tray_icon(window) {
+            SetTimer(window, TRAY_RETRY_TIMER, TRAY_RETRY_MS, None);
+        }
         register_hotkey(&config.peek);
         start_sampler();
         if first_run {
@@ -402,6 +479,14 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
                 }
                 0
             }
+            // Iniciado no login antes de a barra de tarefas existir: insiste até o ícone entrar.
+            WM_TIMER if wparam == TRAY_RETRY_TIMER => {
+                let tries = TRAY_RETRIES.fetch_add(1, Ordering::Relaxed) + 1;
+                if add_tray_icon(window) || tries >= TRAY_RETRY_LIMIT {
+                    KillTimer(window, TRAY_RETRY_TIMER);
+                }
+                0
+            }
             WM_STATUS => {
                 // Só esta thread grava em `STATUS`, então ler e gravar em separado não perde aviso.
                 STATUS.store(merge_status(STATUS.load(Ordering::Relaxed), wparam as u32), Ordering::Relaxed);
@@ -443,9 +528,11 @@ fn tray_data(window: HWND) -> NOTIFYICONDATAW {
     data
 }
 
+/// Põe o ícone na bandeja. `false` quando ela ainda não existe.
+///
 /// # Safety
 /// `window` precisa ser a janela da bandeja, viva.
-unsafe fn add_tray_icon(window: HWND) {
+unsafe fn add_tray_icon(window: HWND) -> bool {
     // SAFETY: `data` é local, tem `cbSize` preenchido e vive até o fim das duas chamadas; `szTip` termina em NUL
     // (ver `set_tip`) e `hIcon` é nulo ou um ícone recém-criado; `window` é garantido por quem chama.
     unsafe {
@@ -454,9 +541,11 @@ unsafe fn add_tray_icon(window: HWND) {
         data.uCallbackMessage = WM_TRAY;
         data.hIcon = load_icon(GetSystemMetrics(SM_CXSMICON));
         set_tip(&mut data);
-        Shell_NotifyIconW(NIM_ADD, &data);
+        // O shell recusa o `NIM_ADD` de um ícone que já está lá; nesse caso o `NIM_MODIFY` dá certo.
+        let shown = Shell_NotifyIconW(NIM_ADD, &data) != 0 || Shell_NotifyIconW(NIM_MODIFY, &data) != 0;
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIconW(NIM_SETVERSION, &data);
+        shown
     }
 }
 
