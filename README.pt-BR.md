@@ -128,9 +128,9 @@ Para macOS e Linux, parte do caminho já está pronta. O formato do histórico, 
 | Espaço em disco usado (cada unidade) | sim |
 | Frequência da CPU | não |
 | Leitura e escrita de disco (cada unidade) | não |
-| Memória comprometida | sim |
+| Memória - Comprometida (RAM mais arquivo de paginação prometidos aos programas) | sim |
+| Memória - Em uso (RAM física) | sim |
 | Memória da GPU em uso | não |
-| RAM em uso | sim |
 | Temperatura da CPU (exige o driver PawnIO, [veja abaixo](#temperatura-da-cpu)) | não |
 | Temperatura da GPU | sim |
 | Upload e download de rede | não |
@@ -171,6 +171,8 @@ Os valores usam a unidade mostrada na linha: %, °C, MHz, MiB (memória), MiB/s 
 
 Na aba **Espiadinha**, clique no campo do atalho e pressione a combinação desejada (por exemplo Ctrl+Alt+P). Escolha canto, monitor e tamanho da fonte, e use **Testar** para ver o resultado na hora. Os sensores que aparecem são os marcados na coluna **Espiar** da aba **Sensores**.
 
+As linhas vêm em ordem alfabética. Para mudar, segure uma linha da própria espiadinha com o mouse e arraste para cima ou para baixo: a ordem fica gravada. Um clique sem arrastar fecha a espiadinha, e o botão **Ordem alfabética** da aba desfaz a ordem escolhida.
+
 ### Temperatura da CPU
 
 É o único sensor que não funciona sozinho. O Windows só entrega a temperatura do processador a um driver instalado no núcleo do sistema, e o ChiliChippers não tem um driver próprio (isso exige uma empresa e um certificado pago). Ele usa o [PawnIO](https://pawnio.eu), um driver de código aberto mantido por outra pessoa, o mesmo usado pelo LibreHardwareMonitor e pelo FanControl.
@@ -200,13 +202,21 @@ Por padrão em `%APPDATA%\ChiliChippers` (cole isso na barra de endereço do Exp
 
 Na aba **Geral** você pode trocar para uma pasta sua ou para o modo portátil, em que os dois arquivos ficam ao lado do `.exe` (útil em pendrive).
 
+### Exportar o histórico
+
+Na aba **Geral**, escolha o período do CSV nos dois campos de data e clique em **Exportar histórico em CSV**. O período sugerido é a última semana. Cada data tem uma caixa de marcar: desmarcada, aquele lado fica em aberto (as duas desmarcadas exportam tudo). Os dias são os do relógio do computador e entram inteiros, do primeiro ao último. A linha de status mostra quantos registros foram escritos. A cópia do arquivo binário leva sempre o histórico inteiro.
+
 ### Exportar pela linha de comando
 
 ```powershell
 .\chilichippers.exe --export-csv historico.csv
 ```
 
-Funciona com o programa rodando ou não. O código de saída é 0 quando o arquivo foi escrito e 1 quando o histórico não pôde ser lido ou o destino não pôde ser criado.
+```powershell
+.\chilichippers.exe --export-csv dezembro.csv --from 2026-12-01 --to 2026-12-31
+```
+
+`--from` e `--to` são opcionais e aceitam uma data `AAAA-MM-DD`, no horário do computador; sem eles, sai o histórico inteiro. Funciona com o programa rodando ou não. O código de saída é 0 quando o arquivo foi escrito e 1 quando o histórico não pôde ser lido, o destino não pôde ser criado ou o período é inválido.
 
 ### Quando o histórico não pode ser gravado
 
@@ -236,7 +246,7 @@ As escolhas que deram forma ao programa, cada uma com o motivo e, quando existe,
 - **Driver de terceiros só com consentimento.** O único sensor que depende de um driver de kernel vem desligado, explica os riscos antes de ligar, baixa o instalador para uma pasta criada para aquele download, confere o SHA-256 e mantém o arquivo travado desde a conferência até o Windows iniciá-lo, para outro programa não poder trocá-lo no meio do caminho.
 - **Todo bloco `unsafe` justificado.** Chamar a API do Windows exige `unsafe`; cada bloco tem um comentário `SAFETY` com a condição que o torna correto, e o clippy recusa bloco sem ele.
 - **Verificação e publicação automáticas.** Cada mudança passa por clippy, pelos testes e pelo roteiro de integração no GitHub Actions, e cada versão é compilada lá, com atestado de origem.
-- **Testado em três níveis.** 82 testes automatizados no código: 81 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 81 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 66 verificações, da primeira execução a um histórico que não pode ser aberto.
+- **Testado em três níveis.** 87 testes automatizados no código: 86 rodam com `cargo test`, e um, que baixa um arquivo da internet, só roda a pedido. Nove dos 86 alimentam o leitor do histórico e o da configuração com arquivos estragados e valores fora dos limites, produzidos por um gerador de semente fixa. Além disso, [um roteiro dirige o executável real](tests/windows/README.md) por 16 cenários e 72 verificações, da primeira execução a um histórico que não pode ser aberto.
 
 ### Como o código está organizado
 
@@ -314,7 +324,7 @@ Se algo der errado:
 - *"linker `link.exe` not found"*: as ferramentas do passo 2 não foram instaladas por completo. Rode o comando do passo 2 de novo.
 - *Aviso "rc.exe not found"*: o programa compila e funciona, só fica sem ícone no Explorador de Arquivos.
 
-Para rodar os testes automatizados (81 testes, cerca de 20 segundos depois da compilação):
+Para rodar os testes automatizados (86 testes, cerca de 20 segundos depois da compilação):
 
 ```powershell
 cargo test --workspace

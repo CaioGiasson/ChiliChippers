@@ -83,11 +83,11 @@ public static class CcWin {
 '@
 
 # Mensagens e ids usados abaixo. Os ids dos controles são os de crates/chilichippers/src/settings.rs.
-$WM_SETTEXT = 0x000C; $WM_CLOSE = 0x0010; $WM_COMMAND = 0x0111; $WM_LBUTTONUP = 0x0202; $WM_HOTKEY = 0x0312
+$WM_SETTEXT = 0x000C; $WM_CLOSE = 0x0010; $WM_COMMAND = 0x0111; $WM_MOUSEMOVE = 0x0200; $WM_LBUTTONDOWN = 0x0201; $WM_LBUTTONUP = 0x0202; $WM_HOTKEY = 0x0312
 $BM_GETCHECK = 0x00F0; $BM_CLICK = 0x00F5; $CB_FINDSTRING = 0x014C; $CB_SETCURSEL = 0x014E
 $IDYES = 6; $IDNO = 7; $MENU_EXIT = 1; $BM_SETCHECK = 0x00F1; $ID_ENABLE = 100; $SENSOR_ROWS = 15
 $ID_APPLY = 1; $ID_DEFAULT_INSPECT = 12; $ID_DEFAULT_LOG = 13; $ID_LOG_SIZE = 15; $ID_LOCATION = 16; $ID_PATH = 17
-$ID_STATUS = 19; $ID_TEST = 44
+$ID_STATUS = 19; $ID_TEST = 44; $ID_PEEK_RESET = 45
 $ID_ALERT_ENABLED = 600; $ID_ALERT_SENSOR = 620; $ID_ALERT_DIRECTION = 640; $ID_ALERT_TRIGGER = 660
 $ID_ALERT_CLEAR = 680; $ID_ALERT_SUSTAIN = 700
 $CSV_HEADER = 'timestamp_utc,unix_s,record,sensor,instance,summary,interval_s,unit,value'
@@ -190,8 +190,8 @@ function Stop-App {
     return $null
 }
 
-function Export-History([string]$Destination) {
-    $export = Start-Process $script:exeCopy -ArgumentList '--export-csv', "`"$Destination`"" -PassThru -Wait
+function Export-History([string]$Destination, [string[]]$Period = @()) {
+    $export = Start-Process $script:exeCopy -ArgumentList (@('--export-csv', "`"$Destination`"") + $Period) -PassThru -Wait
     return $export.ExitCode
 }
 
@@ -278,8 +278,19 @@ try {
     Assert-That 'o botão Testar de novo esconde o painel' (Wait-Until { (Get-PanelCount) -eq 0 })
     [void][CcWin]::PostMessageW((Get-TrayWindow), $WM_HOTKEY, [IntPtr]1, [IntPtr]::Zero)
     Assert-That 'o atalho mostra o painel' (Wait-Until { (Get-PanelCount) -eq 1 })
+    # Segura a primeira linha e solta bem abaixo do painel: ela vai para o fim. A altura vai na palavra alta.
+    Start-Sleep -Seconds 2
+    $panel = Get-AppWindow 'ChiliChippersPanel'
+    [void][CcWin]::PostMessageW($panel, $WM_LBUTTONDOWN, [IntPtr]1, [IntPtr]::Zero)
+    [void][CcWin]::PostMessageW($panel, $WM_MOUSEMOVE, [IntPtr]1, [IntPtr](2000 -shl 16))
+    [void][CcWin]::PostMessageW($panel, $WM_LBUTTONUP, [IntPtr]::Zero, [IntPtr](2000 -shl 16))
+    Assert-That 'arrastar uma linha grava a ordem' (Wait-Until { (Get-Content $toml -Raw) -match '(?m)^order = \[' })
+    Assert-That 'arrastar não fecha o painel' ((Get-PanelCount) -eq 1)
     [void][CcWin]::PostMessageW((Get-TrayWindow), $WM_HOTKEY, [IntPtr]1, [IntPtr]::Zero)
     Assert-That 'o atalho de novo esconde o painel' (Wait-Until { (Get-PanelCount) -eq 0 })
+    Set-FieldText $ID_STATUS ''
+    Invoke-Click $ID_PEEK_RESET
+    Assert-That 'o botão de ordem alfabética apaga a ordem gravada' ((Wait-Status 'The peek window').StartsWith('The peek window') -and (Get-Content $toml -Raw) -notmatch '(?m)^order = \[') (Get-FieldText $ID_STATUS)
 
     Write-Host "`n6. Alerta"
     # Uso de CPU abaixo de 100% é sempre verdade: o alerta dispara na primeira leitura.
@@ -309,6 +320,10 @@ try {
     Assert-That 'o CSV registra o início do programa' (@($csv -match ',event,start,').Count -ge 1)
     Assert-That 'o CSV tem leituras de CPU' (@($csv -match ',sample,cpu_total,').Count -ge 1) "$($csv.Count) linhas"
     Assert-That 'o CSV tem o disparo do alerta' (@($csv -match ',alert,cpu_total,.*alert_raised').Count -ge 1)
+    $partPath = Join-Path $Sandbox 'periodo.csv'
+    Assert-That 'um período que cobre hoje traz os registros' ((Export-History $partPath @('--from', '2000-01-01', '--to', '2099-12-31')) -eq 0 -and @(Get-Content $partPath).Count -ge $csv.Count) "$(@(Get-Content $partPath).Count) linhas"
+    Assert-That 'um período no futuro traz só o cabeçalho' ((Export-History $partPath @('--from', '2099-01-01')) -eq 0 -and (@(Get-Content $partPath) -join '|') -eq $CSV_HEADER) (@(Get-Content $partPath) -join '|')
+    Assert-That 'data inválida ou período invertido falha com código 1' ((Export-History $partPath @('--from', 'ontem')) -eq 1 -and (Export-History $partPath @('--from', '2026-02-01', '--to', '2026-01-01')) -eq 1)
 
     Write-Host "`n8. Segunda instância"
     [void][CcWin]::PostMessageW((Get-SettingsWindow), $WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)

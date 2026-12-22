@@ -38,9 +38,9 @@ O roteiro copia o executável para a pasta de teste, inicia-o e opera a interfac
 | 2 | Validação do formulário | Campo vazio é recusado e nada é gravado. |
 | 3 | Alteração de configuração | Intervalos e tamanho novos vão para o arquivo; encolher o histórico pede confirmação e o arquivo diminui. |
 | 4 | Mudança de pasta | Pede confirmação; configuração e histórico vão para a pasta nova e a antiga fica só com o ponteiro. |
-| 5 | Espiadinha | O botão Testar e o atalho mostram e escondem o painel. |
+| 5 | Espiadinha | O botão Testar e o atalho mostram e escondem o painel. Arrastar uma linha grava a ordem sem fechar o painel, e o botão Ordem alfabética a apaga. |
 | 6 | Alerta | Limites incoerentes são recusados; a regra é salva; o aviso aparece sem tomar o foco e some com um clique. |
-| 7 | Histórico e exportação | Com o programa rodando, `--export-csv` devolve 0 e o CSV tem o cabeçalho documentado, o evento de início, leituras e o disparo do alerta. |
+| 7 | Histórico e exportação | Com o programa rodando, `--export-csv` devolve 0 e o CSV tem o cabeçalho documentado, o evento de início, leituras e o disparo do alerta. Com `--from` e `--to`, um período que cobre hoje traz os registros, um período no futuro traz só o cabeçalho, e data inválida devolve 1. |
 | 8 | Segunda instância | A segunda sai sozinha e a primeira reabre a janela; continua havendo um processo. |
 | 9 | Barra de tarefas recriada (simulado) | Ao receber `TaskbarCreated`, o programa continua vivo e responde ao atalho. |
 | 10 | Encerramento limpo | Sair devolve 0 e o último registro do histórico é `clean_stop`. |
@@ -62,10 +62,12 @@ Estes cenários não são automatizados porque mexem na sessão de quem está us
 | # | Cenário | Procedimento | Resultado esperado |
 |---|---|---|---|
 | M1 | Reinício real do Explorer | Com o programa na bandeja, abra o Gerenciador de Tarefas, selecione "Windows Explorer" e clique em **Reiniciar**. | O ícone da pimenta volta à bandeja em poucos segundos e o menu do botão direito funciona. |
-| M2 | Iniciar com o Windows | Marque "Iniciar com o Windows", clique em Aplicar, saia da sessão e entre de novo. | O programa sobe direto na bandeja, sem abrir a janela. |
+| M2 | Iniciar com o Windows | Marque "Iniciar com o Windows" e clique em Aplicar. Teste dos dois jeitos: reiniciando o computador, e só saindo da sessão e entrando de novo. | Nos dois casos o programa sobe direto na bandeja, sem abrir a janela, e o ícone da pimenta aparece. |
 | M3 | Instalação do PawnIO pelo programa | Marque o sensor, aceite o aviso e escolha **Sim** para baixar o instalador. | O instalador oficial abre depois da confirmação de administrador do Windows. Enquanto a confirmação está na tela, `%TEMP%\ChiliChippers-setup-<aleatório>\PawnIO_setup.exe` não pode ser apagado nem substituído. |
 | M4 | Confirmação de administrador cancelada | No M3, ou na pergunta de reiniciar como administrador, cancele a confirmação do Windows. | O programa continua aberto, sem o sensor, e a linha de status explica o que falta. |
 | M5 | Suspensão | Com o programa rodando, suspenda o computador por alguns minutos e retome. Exporte o CSV. | Há um evento `gap` no momento da retomada e nenhuma leitura resume o período suspenso. |
+| M6 | Desligar o início elevado sem privilégio | Com a temperatura da CPU e "Iniciar com o Windows" ligados (a tarefa agendada `ChiliChippers` existe), abra o programa sem privilégio de administrador, desmarque "Iniciar com o Windows" e clique em Aplicar. | A linha de status avisa que é preciso abrir como administrador, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` não ganha o valor `ChiliChippers` e a tarefa continua lá. |
+| M7 | Arrastar com o mouse | Abra a espiadinha, segure uma linha e arraste para outra posição. Feche e abra de novo. | A linha acompanha o mouse com fundo destacado, a ordem nova continua depois de reabrir, e um clique sem arrastar fecha a espiadinha. |
 
 ## Medição de consumo
 
@@ -87,5 +89,6 @@ Por padrão são 15 segundos de aquecimento e 60 de medição por perfil; `-Seco
 |---|---|---|---|---|
 | 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.1 | 66 de 66 verificações | Nenhum executado nesta rodada. |
 | 18/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | compilado desta árvore, 0.1.2 | 66 de 66 verificações | Nenhum executado nesta rodada. |
+| 20/12/2026 | Windows 10 Pro 22H2 (19045), Xeon E5-2690 v3, placa NVIDIA | 0.1.2 da página de Releases | Não executados nesta rodada. | M1, M3, M4, M5 e M6 passaram. M2 passou ao reiniciar o computador; saindo da sessão e entrando de novo, o programa subiu mas o ícone não apareceu na bandeja (corrigido depois da 0.1.2, a reconfirmar). |
 
 Ao rodar em outra máquina (Windows 11, placa AMD ou Intel, notebook), acrescente uma linha aqui: é assim que a lista de "testado em" do README deixa de depender de uma máquina só.
