@@ -125,7 +125,6 @@ For macOS and Linux, part of the groundwork is already done. The history format,
 | Sensor | On by default |
 |---|---|
 | Battery charge | no |
-| Committed memory | yes |
 | CPU frequency | no |
 | CPU temperature (needs the PawnIO driver, [see below](#cpu-temperature)) | no |
 | CPU usage (each core) | no |
@@ -135,8 +134,9 @@ For macOS and Linux, part of the groundwork is already done. The history format,
 | GPU memory in use | no |
 | GPU temperature | yes |
 | GPU usage | no |
+| Memory - Committed (RAM plus page file promised to programs) | yes |
+| Memory - Used (physical RAM) | yes |
 | Network upload and download | no |
-| RAM in use | yes |
 
 The GPU numbers come from Windows itself (the same ones Task Manager shows), so they work for NVIDIA, AMD and Intel without installing anything from the vendor.
 

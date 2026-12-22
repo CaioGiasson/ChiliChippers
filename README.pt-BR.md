@@ -128,9 +128,9 @@ Para macOS e Linux, parte do caminho já está pronta. O formato do histórico, 
 | Espaço em disco usado (cada unidade) | sim |
 | Frequência da CPU | não |
 | Leitura e escrita de disco (cada unidade) | não |
-| Memória comprometida | sim |
+| Memória - Comprometida (RAM mais arquivo de paginação prometidos aos programas) | sim |
+| Memória - Em uso (RAM física) | sim |
 | Memória da GPU em uso | não |
-| RAM em uso | sim |
 | Temperatura da CPU (exige o driver PawnIO, [veja abaixo](#temperatura-da-cpu)) | não |
 | Temperatura da GPU | sim |
 | Upload e download de rede | não |

@@ -6,6 +6,10 @@ Todas as versões publicadas do ChiliChippers, da mais nova para a mais antiga. 
 
 Mudanças que já estão na `main` e entram na próxima versão.
 
+### Nomes dos sensores
+
+- "RAM em uso" passa a "Memória - Em uso" e "Memória comprometida" a "Memória - Comprometida" (em inglês, "Memory - Used" e "Memory - Committed"), para as duas ficarem juntas na lista. Os nomes no arquivo de configuração e no histórico (`ram_used`, `commit`) não mudam.
+
 ### Bandeja
 
 - Iniciado pelo Windows antes de a barra de tarefas existir (o que acontece ao sair da sessão e entrar de novo), o programa ficava rodando sem ícone. Agora ele insiste a cada 2 segundos, por até 5 minutos, até o ícone entrar.
